@@ -32,6 +32,7 @@ use App\Models\Warehouse;
 use App\Models\Waste;
 use App\Models\WasteItem;
 use App\Observers\AuditObserver;
+use App\Policies\LaporanPolicy;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -64,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Gate::define('view-journal', fn (User $user) => $user->hasAnyRole([Peran::FINANCE, Peran::MANAJER_AKUNTANSI]));
+        Gate::define('lihat-laporan', fn (User $user) => (new LaporanPolicy)->viewAny($user));
 
         Paginator::defaultView('pagination.senju');
         Paginator::defaultSimpleView('pagination.senju');

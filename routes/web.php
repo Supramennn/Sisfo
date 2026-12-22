@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\LaporanUnduhController;
 use App\Http\Controllers\LoginController;
 use App\Livewire\Admin\AuditLogList;
 use App\Livewire\Admin\UserManager;
@@ -7,6 +8,7 @@ use App\Livewire\Akuntansi\AccountPeriodManager;
 use App\Livewire\Akuntansi\CashbankManager;
 use App\Livewire\Akuntansi\JournalManager;
 use App\Livewire\Dashboard;
+use App\Livewire\Laporan\LaporanManager;
 use App\Livewire\Master\ItemManager;
 use App\Livewire\Master\SupplierManager;
 use App\Livewire\Master\WarehouseManager;
@@ -80,6 +82,11 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->middleware('can:viewAny,'.Journal::class)->name('akuntansi.jurnal');
     Route::get('/akuntansi/kas-bank', CashbankManager::class)
         ->middleware('can:viewAny,'.CashbankAccount::class)->name('akuntansi.kasbank');
+
+    Route::get('/laporan', LaporanManager::class)
+        ->middleware('can:lihat-laporan')->name('laporan.index');
+    Route::get('/laporan/unduh/{token}', LaporanUnduhController::class)
+        ->middleware('can:lihat-laporan')->where('token', '[A-Za-z0-9\-]+')->name('laporan.unduh');
 
     Route::get('/admin/pengguna', UserManager::class)
         ->middleware('can:viewAny,'.User::class)->name('admin.users');

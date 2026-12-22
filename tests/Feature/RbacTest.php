@@ -9,7 +9,7 @@ use Livewire\Livewire;
 it('menolak Sales membuka menu akuntansi dan administrasi', function () {
     $sales = buatPengguna(Peran::SALES);
 
-    foreach (['/akuntansi/coa', '/akuntansi/jurnal', '/akuntansi/kas-bank', '/admin/pengguna', '/admin/audit', '/master/item', '/master/supplier', '/master/warehouse', '/pembelian/po', '/pembelian/penerimaan'] as $url) {
+    foreach (['/akuntansi/coa', '/akuntansi/jurnal', '/akuntansi/kas-bank', '/laporan', '/admin/pengguna', '/admin/audit', '/master/item', '/master/supplier', '/master/warehouse', '/pembelian/po', '/pembelian/penerimaan'] as $url) {
         $this->actingAs($sales)->get($url)->assertForbidden();
     }
 
@@ -19,6 +19,7 @@ it('menolak Sales membuka menu akuntansi dan administrasi', function () {
         ->assertDontSee('Jurnal')
         ->assertDontSee('Kas-bank dan Hutang')
         ->assertDontSee('Audit Log')
+        ->assertDontSee('Laporan')
         ->assertDontSee('Master Data')
         ->assertDontSee('Purchase Order')
         ->assertDontSee('Penerimaan Barang');
@@ -33,6 +34,7 @@ it('membatasi Inventory pada item dan lokasi simpan', function () {
     $this->actingAs($inventory)->get('/akuntansi/coa')->assertForbidden();
     $this->actingAs($inventory)->get('/akuntansi/jurnal')->assertForbidden();
     $this->actingAs($inventory)->get('/akuntansi/kas-bank')->assertForbidden();
+    $this->actingAs($inventory)->get('/laporan')->assertForbidden();
     $this->actingAs($inventory)->get('/admin/audit')->assertForbidden();
 });
 
@@ -44,6 +46,7 @@ it('membatasi Purchasing pada item dan supplier', function () {
     $this->actingAs($purchasing)->get('/akuntansi/coa')->assertForbidden();
     $this->actingAs($purchasing)->get('/akuntansi/jurnal')->assertForbidden();
     $this->actingAs($purchasing)->get('/akuntansi/kas-bank')->assertForbidden();
+    $this->actingAs($purchasing)->get('/laporan')->assertForbidden();
 });
 
 it('memberi Finance akses baca COA dan jurnal tanpa hak ubah', function () {
@@ -52,7 +55,8 @@ it('memberi Finance akses baca COA dan jurnal tanpa hak ubah', function () {
     $this->actingAs($finance)->get('/akuntansi/coa')->assertOk()->assertSee('COA dan Periode');
     $this->actingAs($finance)->get('/akuntansi/jurnal')->assertOk()->assertSee('Jurnal');
     $this->actingAs($finance)->get('/akuntansi/kas-bank')->assertOk()->assertSee('Kas-bank dan Hutang');
-    $this->actingAs($finance)->get('/dashboard')->assertOk()->assertSee('Kas-bank dan Hutang');
+    $this->actingAs($finance)->get('/laporan')->assertOk()->assertSee('Laporan');
+    $this->actingAs($finance)->get('/dashboard')->assertOk()->assertSee('Kas-bank dan Hutang')->assertSee('Laporan');
     $this->actingAs($finance)->get('/admin/pengguna')->assertForbidden();
 
     Livewire::actingAs($finance)
@@ -66,7 +70,7 @@ it('mengizinkan Manajer Accounting membuka semua menu', function () {
 
     $this->actingAs($manajer)->get('/dashboard')->assertOk()->assertSee('Audit Log')->assertSee('Kas-bank dan Hutang');
 
-    foreach (['/master/warehouse', '/akuntansi/coa', '/akuntansi/jurnal', '/akuntansi/kas-bank', '/admin/pengguna', '/admin/audit'] as $url) {
+    foreach (['/master/warehouse', '/akuntansi/coa', '/akuntansi/jurnal', '/akuntansi/kas-bank', '/laporan', '/admin/pengguna', '/admin/audit'] as $url) {
         $this->actingAs($manajer)->get($url)->assertOk();
     }
 });

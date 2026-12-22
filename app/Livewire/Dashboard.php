@@ -14,6 +14,8 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
+use App\Services\LaporanEksporService;
+use App\Services\ReportService;
 use App\Support\Kedaluwarsa;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
@@ -93,10 +95,38 @@ class Dashboard extends Component
             ];
         }
 
+        $notifikasiLaporan = [];
+        $ringkasanAkuntansi = null;
+        if (Gate::allows('lihat-laporan')) {
+            $notifikasiLaporan = array_values(array_filter(
+                app(LaporanEksporService::class)->notifikasi((int) auth()->id()),
+                fn (array $item) => ($item['status'] ?? null) === 'siap',
+            ));
+
+            $sekarang = now();
+            $period = Period::query()
+                ->where('bulan', $sekarang->month)
+                ->where('tahun', $sekarang->year)
+                ->first()
+                ?? Period::query()->orderByDesc('tahun')->orderByDesc('bulan')->first();
+
+            if ($period) {
+                $laporan = app(ReportService::class)->labaRugi($period);
+                $ringkasanAkuntansi = [
+                    'label' => $laporan['label'],
+                    'total_pendapatan' => $laporan['total_pendapatan'],
+                    'total_beban' => $laporan['total_beban'],
+                    'laba' => $laporan['laba'],
+                ];
+            }
+        }
+
         return view('livewire.dashboard', [
             'cards' => $this->kartu(),
             'peringatan' => $peringatan,
             'batasJam' => Kedaluwarsa::ambangJamMaksimum(),
+            'notifikasiLaporan' => $notifikasiLaporan,
+            'ringkasanAkuntansi' => $ringkasanAkuntansi,
         ]);
     }
 }

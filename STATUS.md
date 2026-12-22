@@ -12,7 +12,7 @@ Terakhir diperbarui: 22 Desember 2026
 | M4 | FEFO, stok per batch, kartu stok, transfer, waste, opname, peringatan | Selesai |
 | M5 | Resep dan yield, penjualan, HPP | Selesai |
 | M6 | Event transaksi terposting, jurnal otomatis, kas bank, hutang, tutup periode | Selesai |
-| M7 | Laporan, dashboard akuntansi, ekspor PDF dan Excel | Belum mulai |
+| M7 | Laporan, dashboard akuntansi, ekspor PDF dan Excel | Selesai |
 
 ## Yang sudah dikerjakan
 
@@ -93,10 +93,32 @@ Terakhir diperbarui: 22 Desember 2026
   - Dialog dampak tutup periode di halaman COA dan Periode sebelum Manajer Accounting menutup periode.
 - Menu Jurnal dan Kas-bank dan Hutang di sidebar sesuai izin peran.
 
+### M7: laporan dan dashboard akuntansi
+
+- `ReportService` (bcmath) untuk:
+  - `labaRugi`: saldo akun `PENDAPATAN` dan `BEBAN` dalam periode, total, dan laba/rugi bersih.
+  - `neraca`: saldo kumulatif seluruh jurnal sampai akhir periode, baris ekuitas "Laba Berjalan (Belum Ditutup)" agar aset = kewajiban + ekuitas, dan penanda seimbang.
+  - `kartuStok`: saldo awal dari mutasi sebelum periode, mutasi berjalan dengan saldo qty/nilai, serta filter lokasi simpan opsional.
+  - `hppPerMenu`: agregasi `sale_items` penjualan `SELESAI` per menu (qty, omzet, HPP, margin) dan total, konsisten dengan `SalesService::hppPeriode`.
+  - `siapkanEkspor`: menyusun judul, subjudul, heading, baris, dan nama berkas untuk tiap jenis laporan.
+- Ekspor laporan:
+  - `LaporanExport` (Laravel Excel) dan view `laporan/pdf.blade.php` (DomPDF).
+  - Job antrean `GenerateLaporanExport` menyimpan berkas ke disk `senju.laporan_disk` (default `local`) di `laporan/{id_user}/{token}.{ext}`.
+  - `LaporanEksporService` menyimpan status proses/siap/gagal dan notifikasi di cache per pengguna (`laporan.notifikasi.{id_user}`, maksimum diatur `senju.laporan_notifikasi_maks`).
+  - `LaporanUnduhController` memvalidasi gate laporan, kepemilikan token, status siap, dan keberadaan berkas sebelum mengunduh.
+  - Konfigurasi baru `senju.laporan_disk` dan `senju.laporan_notifikasi_maks`.
+- `LaporanPolicy` dan gate `lihat-laporan` untuk Finance dan Manajer Accounting pada route, komponen Livewire, unduhan, dan menu sidebar.
+- Layar Livewire `/laporan` (`LaporanManager`): tab Laba Rugi, Neraca, Kartu Stok (pilih item dan lokasi simpan opsional), dan HPP per Menu; pilih periode; tombol Ekspor Excel dan PDF; daftar notifikasi unduhan dengan polling saat status masih diproses.
+- Dashboard:
+  - Ringkasan Akuntansi (pendapatan, beban, laba/rugi periode terkini) untuk peran yang boleh melihat laporan.
+  - Bagian "Laporan siap diunduh" berisi tautan unduhan untuk laporan yang sudah selesai diproses.
+- `README.md` diperbarui dengan deskripsi proyek, fitur M1–M7, stack, cara menjalankan, test, dan struktur singkat.
+- Menu Laporan di sidebar sesuai izin peran.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 126 passed, 1086 assertions.
-  - M6: `JurnalOtomatisTest` 11, `AkuntansiUiTest` 2; `RbacTest`, `CoaPeriodTest`, dan `SeederTest` diperbarui.
+- `php artisan test --compact`: 133 passed, 1191 assertions.
+  - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
 - `./vendor/bin/pint --test`: passed.
 - `npm run build`: sukses.
 - Seeder diuji idempoten lewat `SeederTest` (3 menu, 7 baris resep, 5 pengguna, 2 akun kas/bank).
@@ -124,7 +146,11 @@ php artisan test
 - Verifikasi lokal memakai SQLite. Target produksi tetap MySQL 8 dan Redis.
 - Stok tidak pernah dibuat negatif. Selisih opname di atas toleransi tidak mengubah stok sampai disetujui Manajer Accounting.
 - Transaksi terposting tidak dapat dihapus. Koreksi dilakukan lewat dokumen atau jurnal balik.
+- Neraca menghitung seluruh saldo kumulatif sampai akhir periode. Karena belum ada jurnal penutup, laba/rugi kumulatif disajikan sebagai baris "Laba Berjalan (Belum Ditutup)" di ekuitas agar persamaan akuntansi tetap seimbang.
+- Laporan HPP per menu memakai HPP aktual tersimpan di `sale_items` dari alokasi FEFO, sehingga totalnya sama dengan `SalesService::hppPeriode` dan beban HPP di jurnal.
+- Ekspor laporan tidak menambah tabel baru: metadata notifikasi disimpan di cache dan berkas disimpan di disk lokal. Worker queue (`php artisan queue:work`) diperlukan untuk memproses ekspor pada konfigurasi non-sync.
+- Paket `barryvdh/laravel-dompdf` dan `maatwebsite/excel` ditambahkan sesuai stack proposal untuk ekspor PDF/Excel.
 
 ## Langkah berikutnya
 
-1. M7: laporan laba rugi, neraca, kartu stok, HPP per menu, dashboard akuntansi, dan ekspor PDF/Excel.
+1. Modul M1–M7 selesai. Tidak ada modul berikutnya dalam ruang lingkup `PRD.md`.

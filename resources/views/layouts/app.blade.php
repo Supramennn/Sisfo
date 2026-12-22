@@ -146,6 +146,12 @@
                         Kas-bank dan Hutang
                     </a>
                 @endcan
+                @can('lihat-laporan')
+                    <a href="{{ route('laporan.index') }}"
+                       class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('laporan.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
+                        Laporan
+                    </a>
+                @endcan
 
                 @can('viewAny', \App\Models\User::class)
                     <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Administrasi</p>

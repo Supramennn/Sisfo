@@ -24,6 +24,46 @@
         </div>
     @endif
 
+    @if($ringkasanAkuntansi)
+        <section class="space-y-3" aria-labelledby="judul-ringkasan-akuntansi">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h2 id="judul-ringkasan-akuntansi" class="h2">Ringkasan Akuntansi {{ $ringkasanAkuntansi['label'] }}</h2>
+                <a href="{{ route('laporan.index') }}" class="btn-secondary px-3">Buka Laporan</a>
+            </div>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div class="card">
+                    <p class="text-sm text-muted">Pendapatan</p>
+                    <p class="text-xl font-semibold text-ink tabular-nums mt-1">{{ Format::rupiah($ringkasanAkuntansi['total_pendapatan']) }}</p>
+                </div>
+                <div class="card">
+                    <p class="text-sm text-muted">Beban</p>
+                    <p class="text-xl font-semibold text-ink tabular-nums mt-1">{{ Format::rupiah($ringkasanAkuntansi['total_beban']) }}</p>
+                </div>
+                <div class="card">
+                    <p class="text-sm text-muted">Laba (rugi) bersih</p>
+                    <p class="text-xl font-semibold tabular-nums mt-1 {{ str_starts_with($ringkasanAkuntansi['laba'], '-') ? 'text-danger' : 'text-ink' }}">{{ Format::rupiah($ringkasanAkuntansi['laba']) }}</p>
+                </div>
+            </div>
+        </section>
+    @endif
+
+    @if($notifikasiLaporan !== [])
+        <section class="card space-y-3" aria-labelledby="judul-laporan-siap">
+            <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <h2 id="judul-laporan-siap" class="h2">Laporan siap diunduh</h2>
+                <a href="{{ route('laporan.index') }}" class="btn-secondary px-3">Buka Laporan</a>
+            </div>
+            <ul class="divide-y divide-border border-t border-border">
+                @foreach($notifikasiLaporan as $notif)
+                    <li class="py-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" wire:key="notif-dasbor-{{ $notif['token'] }}">
+                        <span class="text-sm text-text">{{ $notif['label'] }}</span>
+                        <a href="{{ route('laporan.unduh', $notif['token']) }}" class="btn-primary px-3">Unduh {{ strtoupper($notif['format']) }}</a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     @if($peringatan && ($peringatan['kedaluwarsa']->isNotEmpty() || $peringatan['stok_min']->isNotEmpty()))
         <section class="space-y-4" aria-labelledby="judul-peringatan-stok">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">

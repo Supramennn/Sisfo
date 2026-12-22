@@ -26,4 +26,7 @@ return [
         'KARTU' => env('SENJU_KASBANK_KARTU', 'BANK'),
         'QRIS' => env('SENJU_KASBANK_QRIS', 'BANK'),
     ],
+    // Ekspor laporan besar (Excel/PDF) diproses lewat queue dan disimpan di disk ini.
+    'laporan_disk' => env('SENJU_LAPORAN_DISK', 'local'),
+    'laporan_notifikasi_maks' => (int) env('SENJU_LAPORAN_NOTIFIKASI_MAKS', 10),
 ];
