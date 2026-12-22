@@ -12,6 +12,7 @@ Pemilik proyek (Noval) mahasiswa Teknik Informatika yang ingin **paham**, bukan 
 - Setelah selesai, tulis ringkasan: file yang berubah, alasan keputusan penting, dan cara menjalankan test.
 - Komunikasi dengan pemilik proyek memakai bahasa Indonesia santai, singkat, padat. Komentar kode dan pesan commit: lihat bagian 5.
 - Jangan mengganti stack, struktur ERD, atau aturan di dokumen ini tanpa persetujuan eksplisit.
+- Hemat token: ikuti aturan di bagian 11 pada setiap langkah.
 
 ## 2. Konteks proyek
 
@@ -145,16 +146,38 @@ Gunakan factory dan data omakase yang realistis (salmon, tuna, hamachi, ikura; b
 - Menambah fitur di luar ruang lingkup (`PRD.md` bagian 5), misalnya reservasi, payroll, integrasi EDC.
 - Menulis data nyata klien atau rahasia ke repositori.
 
-<!-- antislop:start -->
-## antislop
-For UI, copy, people, mobile layout, or code comments work, read `antislop.md` (core) and then the skill for the task:
-- UI / visual: `skills/antislop-ui/SKILL.md`
-- Copy & text: `skills/antislop-copywriting/SKILL.md`
-- People: `skills/antislop-human/SKILL.md`
-- Mobile / responsive: `skills/antislop-layoutmobile/SKILL.md`
-- Code comments: `skills/antislop-code/SKILL.md`
-Before starting, follow the core's "Two Usage Modes" section in strict order: explicit session instruction first, then global preference, then ask. A session instruction always wins. For a resolved mode, say `antislop active: <mode> (session override).` or `antislop active: <mode> (global preference).` once before presenting findings or making edits, using the actual mode and source. Acknowledging the user's request without naming the source does not replace this notice.
-Only an explicit choice of antislop during or after selects a session mode. A request to review, audit, or avoid file edits does not select a mode; read the global preference in that case. Another skill's mode does not select antislop's mode.
-If the mode is unresolved, ask during/after and end the response; wait for the answer before any UI review, planning, or concept. For read-only tasks, put the active-mode notice only at the start of the final answer, never in progress messages. For editing tasks, announce before the first edit and omit it from the final answer.
-To update antislop later: download `antislop.md` again, or run `npx antislop-ai --update` if it was installed as skill folders.
-<!-- antislop:end -->
+## 11. Hemat token
+
+Tujuannya mengurangi pemakaian token tanpa mengorbankan kebenaran. Aturan wajib (bagian 6) dan penjelasan "kenapa" (bagian 1) tetap dikerjakan, hanya dibuat ringkas.
+
+**Membaca**
+- Baca bagian dokumen yang relevan saja, bukan seluruh `PRD.md` atau `DESIGN.md` tiap kali. Cari dulu dengan `grep` atau buka rentang baris.
+- Jangan membuka `vendor/`, `node_modules/`, `storage/`, `public/build/`, `composer.lock`, `package-lock.json`, dan berkas hasil build.
+- Jangan membaca ulang file yang baru kamu tulis atau baca di sesi yang sama, kecuali ada indikasi berubah.
+- Mulai dari file yang paling mungkin relevan. Hindari menelusuri seluruh repositori untuk pertanyaan kecil.
+
+**Menulis**
+- Ubah file dengan edit bagian yang berubah (diff atau str_replace), jangan menulis ulang seluruh file.
+- Jangan mencetak isi file panjang ke chat. Sebut path dan ringkas perubahannya.
+- Pakai `php artisan make:*` untuk scaffolding agar tidak menulis boilerplate manual.
+- Jangan membuat data contoh besar. Seeder cukup beberapa baris realistis.
+- Satu pekerjaan per langkah. Jangan mengerjakan modul berikutnya sebelum diminta.
+
+**Menjalankan perintah**
+- Jalankan test terarah dulu: `php artisan test --filter=NamaTest` atau `--filter="nama skenario"`, lalu seluruh test sekali di akhir.
+- Potong output panjang: `| tail -n 30` atau `| head -n 40`. Untuk galat, tampilkan bagian galat saja.
+- Gunakan `./vendor/bin/pint --dirty` agar hanya file yang berubah yang diformat.
+- Jangan menjalankan perintah yang sama berulang tanpa mengubah apa pun.
+
+**Berkomunikasi**
+- Jawab langsung. Tanpa pembuka, tanpa mengulang permintaan, tanpa penutup basa-basi.
+- Penjelasan "kenapa" cukup 2-4 kalimat. Perluas hanya bila diminta.
+- Ringkasan akhir maksimal: file yang berubah, keputusan penting, hasil test. Gunakan daftar pendek, bukan paragraf panjang.
+- Bila perlu bertanya, kumpulkan semua pertanyaan dalam satu pesan, beri opsi bernomor agar bisa dijawab singkat.
+- Jangan menjelaskan ulang aturan yang sudah ada di dokumen ini. Cukup sebut nomor bagiannya.
+
+**Mengelola konteks**
+- Bila percakapan sudah panjang, ringkas status (modul selesai, yang sedang dikerjakan, keputusan terbuka) lalu lanjutkan dari ringkasan itu.
+- Catat keputusan penting di komentar commit atau di `docs/keputusan.md` agar tidak perlu dibahas ulang.
+- Berhenti setelah definisi selesai (bagian 9) terpenuhi. Jangan menambah perbaikan di luar permintaan.
+
