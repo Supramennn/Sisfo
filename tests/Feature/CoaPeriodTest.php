@@ -9,6 +9,7 @@ use App\Models\Account;
 use App\Models\AuditLog;
 use App\Models\JournalMapping;
 use App\Models\Period;
+use App\Services\AccountingService;
 use Database\Seeders\CoaSeeder;
 use Database\Seeders\JournalMappingSeeder;
 use Livewire\Livewire;
@@ -117,4 +118,45 @@ it('menolak Finance mengubah akun atau periode', function () {
         ->test(AccountPeriodManager::class)
         ->call('buatPeriode')
         ->assertForbidden();
+});
+
+it('menampilkan dialog dampak tutup periode sebelum menutup periode', function () {
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    $finance = buatPengguna(Peran::FINANCE);
+    $service = app(AccountingService::class);
+    $kas = Account::query()->where('kode', '1-1100')->firstOrFail();
+    $pendapatan = Account::query()->where('kode', '4-1000')->firstOrFail();
+
+    $service->catatJurnalManual([
+        'tgl' => '2026-12-22',
+        'keterangan' => 'Penyesuaian kas',
+        'lines' => [
+            ['id_akun' => $kas->id_akun, 'debit' => '250000', 'kredit' => '0'],
+            ['id_akun' => $pendapatan->id_akun, 'debit' => '0', 'kredit' => '250000'],
+        ],
+    ], $finance);
+
+    $period = Period::query()->where('bulan', 12)->where('tahun', 2026)->firstOrFail();
+
+    Livewire::actingAs($finance)
+        ->test(AccountPeriodManager::class)
+        ->call('bukaDialogTutup', $period->id_periode)
+        ->assertForbidden();
+
+    Livewire::actingAs($manajer)
+        ->test(AccountPeriodManager::class)
+        ->call('bukaDialogTutup', $period->id_periode)
+        ->assertSet('dialogTutupId', $period->id_periode)
+        ->assertSee('Dampak Tutup Periode')
+        ->assertSee('Rp250.000')
+        ->call('tutupPeriode', $period->id_periode)
+        ->assertHasNoErrors();
+
+    expect($period->fresh()->status)->toBe(PeriodeStatus::TUTUP);
+
+    Livewire::actingAs($manajer)
+        ->test(AccountPeriodManager::class)
+        ->call('ubahStatusPeriode', $period->id_periode);
+
+    expect($period->fresh()->status)->toBe(PeriodeStatus::BUKA);
 });

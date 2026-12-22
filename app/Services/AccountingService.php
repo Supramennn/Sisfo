@@ -3,8 +3,29 @@
 namespace App\Services;
 
 use App\Enums\PeriodeStatus;
+use App\Enums\StatusBayar;
+use App\Enums\StatusSale;
+use App\Enums\StatusTransfer;
+use App\Enums\SumberJurnal;
+use App\Events\TransaksiTerposting;
+use App\Models\Account;
+use App\Models\CashbankAccount;
+use App\Models\GoodsReceipt;
+use App\Models\GrItem;
+use App\Models\Journal;
+use App\Models\JournalMapping;
+use App\Models\Payment;
 use App\Models\Period;
+use App\Models\Sale;
+use App\Models\Transfer;
+use App\Models\User;
+use App\Support\Desimal;
+use App\Support\Format;
+use App\Support\NomorDokumen;
+use App\Support\Uang;
+use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -34,5 +55,539 @@ class AccountingService
         }
 
         return DB::transaction(fn () => tap($period)->update(['status' => $status->value]));
+    }
+
+    /**
+     * @return array{jumlah_jurnal: int, total_debit: string, penjualan_menunggu_stok: int, transfer_belum_selesai: int}
+     */
+    public function dampakTutupPeriode(Period $period): array
+    {
+        $awal = sprintf('%04d-%02d-01', $period->tahun, $period->bulan);
+        $akhir = CarbonImmutable::parse($awal)->endOfMonth()->toDateString();
+
+        $jumlahJurnal = Journal::query()->where('id_periode', $period->id_periode)->count();
+        $debitRows = DB::table('journal_lines as jl')
+            ->join('journals as j', 'j.id_jurnal', '=', 'jl.id_jurnal')
+            ->where('j.id_periode', $period->id_periode)
+            ->pluck('jl.debit');
+
+        $totalDebit = '0.00';
+        foreach ($debitRows as $debit) {
+            $totalDebit = bcadd($totalDebit, (string) $debit, 2);
+        }
+
+        return [
+            'jumlah_jurnal' => $jumlahJurnal,
+            'total_debit' => $totalDebit,
+            'penjualan_menunggu_stok' => Sale::query()
+                ->whereBetween('tgl', [$awal, $akhir])
+                ->where('status', StatusSale::MENUNGGU_STOK->value)
+                ->count(),
+            'transfer_belum_selesai' => Transfer::query()
+                ->whereBetween('tgl', [$awal, $akhir])
+                ->whereIn('status', [StatusTransfer::DRAFT->value, StatusTransfer::DIKIRIM->value])
+                ->count(),
+        ];
+    }
+
+    public function catatJurnalOtomatis(TransaksiTerposting $event): ?Journal
+    {
+        return DB::transaction(function () use ($event) {
+            $tgl = $this->tanggalValid($event->tgl, 'Tanggal jurnal');
+
+            $debitAkun = [];
+            $kreditAkun = [];
+
+            foreach ($event->baris as $baris) {
+                $nominal = Desimal::normalisasi((string) ($baris['nominal'] ?? '0'), 'Nominal jurnal', 2);
+
+                if (bccomp($nominal, '0', 2) !== 1) {
+                    continue;
+                }
+
+                $namaEvent = trim((string) ($baris['event'] ?? ''));
+                if ($namaEvent === '') {
+                    throw new InvalidArgumentException('Peristiwa jurnal wajib diisi.');
+                }
+
+                $konteks = $baris['konteks'] ?? null;
+                $konteks = $konteks !== null && trim((string) $konteks) !== '' ? trim((string) $konteks) : null;
+                $mapping = $this->cariMapping($namaEvent, $konteks);
+
+                $idDebit = (int) $mapping->id_akun_debit;
+                $idKredit = (int) $mapping->id_akun_kredit;
+
+                $debitAkun[$idDebit] = bcadd($debitAkun[$idDebit] ?? '0.00', $nominal, 2);
+                $kreditAkun[$idKredit] = bcadd($kreditAkun[$idKredit] ?? '0.00', $nominal, 2);
+            }
+
+            if ($debitAkun === [] && $kreditAkun === []) {
+                return null;
+            }
+
+            $lines = $this->barisNetting($debitAkun, $kreditAkun);
+
+            if ($lines === []) {
+                return null;
+            }
+
+            $totalDebit = '0.00';
+            $totalKredit = '0.00';
+            foreach ($lines as $line) {
+                $totalDebit = bcadd($totalDebit, $line['debit'], 2);
+                $totalKredit = bcadd($totalKredit, $line['kredit'], 2);
+            }
+
+            if (bccomp($totalDebit, $totalKredit, 2) !== 0) {
+                throw new DomainException('Jurnal tidak seimbang: total debit harus sama dengan total kredit.');
+            }
+
+            $periode = $this->periodeUntukTanggal($tgl);
+            $pengguna = $this->penggunaValid($event->idUser);
+
+            $journal = Journal::create([
+                'no_jurnal' => NomorDokumen::berikutnya('JU', 'journals', 'no_jurnal', 'tgl', $tgl->toDateString()),
+                'tgl' => $tgl->toDateString(),
+                'id_periode' => $periode->id_periode,
+                'ref_tipe' => $event->refTipe,
+                'ref_id' => $event->refId,
+                'keterangan' => mb_substr($event->keterangan, 0, 255),
+                'sumber' => SumberJurnal::OTOMATIS->value,
+                'id_user' => $pengguna->id_user,
+            ]);
+
+            $this->tulisBaris($journal, $lines);
+
+            return $journal->fresh(['lines.akun', 'period', 'user']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function catatJurnalManual(array $data, ?User $user = null): Journal
+    {
+        return DB::transaction(function () use ($data, $user) {
+            $tgl = $this->tanggalValid($data['tgl'] ?? '', 'Tanggal jurnal');
+            $keterangan = trim((string) ($data['keterangan'] ?? ''));
+
+            if ($keterangan === '' || mb_strlen($keterangan) > 255) {
+                throw new InvalidArgumentException('Keterangan jurnal wajib diisi, maksimal 255 karakter.');
+            }
+
+            $pengguna = $this->penggunaValid($user?->id_user ?? Auth::id());
+            $inputLines = $data['lines'] ?? [];
+
+            if (! is_array($inputLines) || count($inputLines) < 2) {
+                throw new InvalidArgumentException('Jurnal manual minimal memiliki dua baris.');
+            }
+
+            $lines = [];
+            $totalDebit = '0.00';
+            $totalKredit = '0.00';
+            $akunTerpakai = [];
+
+            foreach ($inputLines as $line) {
+                $idAkun = (int) ($line['id_akun'] ?? 0);
+
+                if ($idAkun <= 0 || ! Account::query()->whereKey($idAkun)->exists()) {
+                    throw new InvalidArgumentException('Akun jurnal tidak ditemukan.');
+                }
+
+                $debit = Desimal::normalisasi((string) ($line['debit'] ?? '0'), 'Debit', 2);
+                $kredit = Desimal::normalisasi((string) ($line['kredit'] ?? '0'), 'Kredit', 2);
+
+                $adaDebit = bccomp($debit, '0', 2) === 1;
+                $adaKredit = bccomp($kredit, '0', 2) === 1;
+
+                if ($adaDebit && $adaKredit) {
+                    throw new InvalidArgumentException('Satu baris jurnal hanya boleh berisi debit atau kredit.');
+                }
+
+                if (! $adaDebit && ! $adaKredit) {
+                    continue;
+                }
+
+                $lines[] = [
+                    'id_akun' => $idAkun,
+                    'debit' => $adaDebit ? $debit : '0.00',
+                    'kredit' => $adaKredit ? $kredit : '0.00',
+                ];
+                $akunTerpakai[$idAkun] = true;
+                $totalDebit = bcadd($totalDebit, $debit, 2);
+                $totalKredit = bcadd($totalKredit, $kredit, 2);
+            }
+
+            if (count($lines) < 2) {
+                throw new InvalidArgumentException('Jurnal manual minimal memiliki dua baris bermakna.');
+            }
+
+            if (bccomp($totalDebit, '0', 2) !== 1) {
+                throw new InvalidArgumentException('Total jurnal harus lebih dari 0.');
+            }
+
+            if (bccomp($totalDebit, $totalKredit, 2) !== 0) {
+                throw new DomainException('Jurnal tidak seimbang: total debit harus sama dengan total kredit.');
+            }
+
+            $periode = $this->periodeUntukTanggal($tgl);
+
+            $journal = Journal::create([
+                'no_jurnal' => NomorDokumen::berikutnya('JU', 'journals', 'no_jurnal', 'tgl', $tgl->toDateString()),
+                'tgl' => $tgl->toDateString(),
+                'id_periode' => $periode->id_periode,
+                'ref_tipe' => 'MANUAL',
+                'ref_id' => 0,
+                'keterangan' => $keterangan,
+                'sumber' => SumberJurnal::MANUAL->value,
+                'id_user' => $pengguna->id_user,
+            ]);
+
+            $this->tulisBaris($journal, $lines);
+
+            return $journal->fresh(['lines.akun', 'period', 'user']);
+        });
+    }
+
+    public function balikJurnal(Journal $asal, ?User $user = null, ?string $tgl = null): Journal
+    {
+        return DB::transaction(function () use ($asal, $user, $tgl) {
+            $asli = Journal::query()->with('lines')->lockForUpdate()->findOrFail($asal->id_jurnal);
+            $pengguna = $this->penggunaValid($user?->id_user ?? Auth::id());
+            $tanggal = $this->tanggalValid($tgl ?? now()->toDateString(), 'Tanggal jurnal balik');
+
+            if (Journal::query()->where('ref_tipe', 'KOREKSI')->where('ref_id', $asli->id_jurnal)->exists()) {
+                throw new DomainException("Jurnal {$asli->no_jurnal} sudah memiliki jurnal balik.");
+            }
+
+            if ($asli->lines->isEmpty()) {
+                throw new DomainException('Jurnal asal tidak memiliki baris.');
+            }
+
+            $lines = [];
+            $totalDebit = '0.00';
+            $totalKredit = '0.00';
+
+            foreach ($asli->lines as $line) {
+                $debit = Uang::normalisasi((string) $line->kredit, 2);
+                $kredit = Uang::normalisasi((string) $line->debit, 2);
+                $lines[] = ['id_akun' => (int) $line->id_akun, 'debit' => $debit, 'kredit' => $kredit];
+                $totalDebit = bcadd($totalDebit, $debit, 2);
+                $totalKredit = bcadd($totalKredit, $kredit, 2);
+            }
+
+            if (bccomp($totalDebit, $totalKredit, 2) !== 0) {
+                throw new DomainException('Jurnal balik tidak seimbang.');
+            }
+
+            $periode = $this->periodeUntukTanggal($tanggal);
+
+            $journal = Journal::create([
+                'no_jurnal' => NomorDokumen::berikutnya('JU', 'journals', 'no_jurnal', 'tgl', $tanggal->toDateString()),
+                'tgl' => $tanggal->toDateString(),
+                'id_periode' => $periode->id_periode,
+                'ref_tipe' => 'KOREKSI',
+                'ref_id' => $asli->id_jurnal,
+                'keterangan' => mb_substr("Jurnal balik {$asli->no_jurnal}: {$asli->keterangan}", 0, 255),
+                'sumber' => SumberJurnal::MANUAL->value,
+                'id_user' => $pengguna->id_user,
+            ]);
+
+            $this->tulisBaris($journal, $lines);
+
+            return $journal->fresh(['lines.akun', 'period', 'user']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function catatPembayaran(array $data, ?User $user = null): Payment
+    {
+        return DB::transaction(function () use ($data, $user) {
+            $tgl = $this->tanggalValid($data['tgl'] ?? '', 'Tanggal pembayaran');
+            $pengguna = $this->penggunaValid($user?->id_user ?? Auth::id());
+
+            $gr = GoodsReceipt::query()
+                ->with(['po.supplier', 'items'])
+                ->lockForUpdate()
+                ->find((int) ($data['id_gr'] ?? 0));
+
+            if (! $gr) {
+                throw new InvalidArgumentException('Penerimaan barang tidak ditemukan.');
+            }
+
+            $jumlah = Desimal::normalisasi((string) ($data['jumlah'] ?? '0'), 'Jumlah pembayaran', 2);
+            if (bccomp($jumlah, '0', 2) !== 1) {
+                throw new InvalidArgumentException('Jumlah pembayaran harus lebih dari 0.');
+            }
+
+            $kasbank = CashbankAccount::query()->find((int) ($data['id_kasbank'] ?? 0));
+            if (! $kasbank) {
+                throw new InvalidArgumentException('Akun kas/bank tidak ditemukan.');
+            }
+
+            $total = $this->totalPenerimaan($gr);
+            $dibayar = $this->totalDibayar((int) $gr->id_gr);
+            $sisa = bcsub($total, $dibayar, 2);
+
+            if (bccomp($sisa, '0', 2) !== 1) {
+                throw new DomainException("Penerimaan {$gr->no_gr} sudah lunas.");
+            }
+
+            if (bccomp($jumlah, $sisa, 2) === 1) {
+                throw new DomainException('Jumlah pembayaran melebihi sisa hutang '.Format::rupiah($sisa).'.');
+            }
+
+            $this->periodeUntukTanggal($tgl);
+
+            $payment = Payment::create([
+                'id_gr' => $gr->id_gr,
+                'id_kasbank' => $kasbank->id_kasbank,
+                'id_user' => $pengguna->id_user,
+                'tgl' => $tgl->toDateString(),
+                'jumlah' => $jumlah,
+            ]);
+
+            if (bccomp(bcadd($dibayar, $jumlah, 2), $total, 2) >= 0) {
+                $gr->update(['status_bayar' => StatusBayar::LUNAS->value]);
+            }
+
+            TransaksiTerposting::dispatch(
+                'PAYMENT',
+                $payment->id_bayar,
+                $tgl->toDateString(),
+                $pengguna->id_user,
+                "Pembayaran hutang {$gr->no_gr}",
+                [[
+                    'event' => 'pembayaran_supplier',
+                    'konteks' => $kasbank->tipe->value,
+                    'nominal' => $jumlah,
+                ]],
+            );
+
+            return $payment->fresh(['gr', 'kasbank', 'user']);
+        });
+    }
+
+    /**
+     * @return array<int, array{id_gr: int, no_gr: string, supplier: string, tgl_terima: string, jatuh_tempo: string, total: string, dibayar: string, sisa: string, terlambat: int, status_bayar: StatusBayar}>
+     */
+    public function daftarHutang(): array
+    {
+        $receipts = GoodsReceipt::query()
+            ->with(['po.supplier'])
+            ->orderBy('tgl_terima')
+            ->orderBy('id_gr')
+            ->get();
+
+        $hariIni = CarbonImmutable::now()->startOfDay();
+        $hasil = [];
+
+        foreach ($receipts as $gr) {
+            $total = $this->totalPenerimaan($gr);
+            $dibayar = $this->totalDibayar((int) $gr->id_gr);
+            $sisa = bcsub($total, $dibayar, 2);
+
+            if (bccomp($sisa, '0', 2) !== 1) {
+                continue;
+            }
+
+            $termin = (int) ($gr->po?->supplier?->termin_hari ?? 0);
+            $jatuhTempo = CarbonImmutable::parse($gr->tgl_terima->toDateString())->addDays($termin);
+            $terlambat = $jatuhTempo->lt($hariIni) ? (int) $jatuhTempo->diffInDays($hariIni) : 0;
+
+            $hasil[] = [
+                'id_gr' => (int) $gr->id_gr,
+                'no_gr' => (string) $gr->no_gr,
+                'supplier' => (string) ($gr->po?->supplier?->nama ?? '-'),
+                'tgl_terima' => $gr->tgl_terima->toDateString(),
+                'jatuh_tempo' => $jatuhTempo->toDateString(),
+                'total' => $total,
+                'dibayar' => $dibayar,
+                'sisa' => $sisa,
+                'terlambat' => $terlambat,
+                'status_bayar' => $gr->status_bayar,
+            ];
+        }
+
+        usort($hasil, fn (array $a, array $b) => strcmp($a['jatuh_tempo'], $b['jatuh_tempo']));
+
+        return $hasil;
+    }
+
+    /**
+     * @return array<int, array{id_kasbank: int, nama: string, tipe: string, akun_kode: string, akun_nama: string, saldo: string}>
+     */
+    public function saldoKasBank(): array
+    {
+        $accounts = CashbankAccount::query()->with('akun')->orderBy('nama')->get();
+        $hasil = [];
+
+        foreach ($accounts as $account) {
+            $rows = DB::table('journal_lines')
+                ->where('id_akun', $account->id_akun)
+                ->select(['debit', 'kredit'])
+                ->get();
+
+            $saldo = '0.00';
+            foreach ($rows as $row) {
+                $saldo = bcadd($saldo, bcsub((string) $row->debit, (string) $row->kredit, 2), 2);
+            }
+
+            $hasil[] = [
+                'id_kasbank' => (int) $account->id_kasbank,
+                'nama' => (string) $account->nama,
+                'tipe' => $account->tipe->label(),
+                'akun_kode' => (string) ($account->akun?->kode ?? '-'),
+                'akun_nama' => (string) ($account->akun?->nama ?? '-'),
+                'saldo' => $saldo,
+            ];
+        }
+
+        return $hasil;
+    }
+
+    private function totalPenerimaan(GoodsReceipt $gr): string
+    {
+        $items = $gr->relationLoaded('items')
+            ? $gr->items
+            : GrItem::query()->where('id_gr', $gr->id_gr)->get(['qty_diterima', 'harga_satuan']);
+
+        $total = '0.00';
+        foreach ($items as $item) {
+            $total = bcadd($total, Uang::kali((string) $item->qty_diterima, (string) $item->harga_satuan), 2);
+        }
+
+        return $total;
+    }
+
+    private function totalDibayar(int $idGr): string
+    {
+        $rows = Payment::query()->where('id_gr', $idGr)->pluck('jumlah');
+
+        $total = '0.00';
+        foreach ($rows as $jumlah) {
+            $total = bcadd($total, (string) $jumlah, 2);
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param  array<int, string>  $debitAkun
+     * @param  array<int, string>  $kreditAkun
+     * @return array<int, array{id_akun: int, debit: string, kredit: string}>
+     */
+    private function barisNetting(array $debitAkun, array $kreditAkun): array
+    {
+        $ids = array_unique(array_merge(array_keys($debitAkun), array_keys($kreditAkun)));
+        sort($ids);
+        $lines = [];
+
+        foreach ($ids as $idAkun) {
+            $debit = $debitAkun[$idAkun] ?? '0.00';
+            $kredit = $kreditAkun[$idAkun] ?? '0.00';
+            $selisih = bcsub($debit, $kredit, 2);
+
+            if (bccomp($selisih, '0', 2) === 1) {
+                $lines[] = ['id_akun' => (int) $idAkun, 'debit' => $selisih, 'kredit' => '0.00'];
+            } elseif (bccomp($selisih, '0', 2) === -1) {
+                $lines[] = ['id_akun' => (int) $idAkun, 'debit' => '0.00', 'kredit' => bcsub('0', $selisih, 2)];
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  array<int, array{id_akun: int, debit: string, kredit: string}>  $lines
+     */
+    private function tulisBaris(Journal $journal, array $lines): void
+    {
+        foreach ($lines as $line) {
+            $journal->lines()->create([
+                'id_akun' => $line['id_akun'],
+                'debit' => $line['debit'],
+                'kredit' => $line['kredit'],
+            ]);
+        }
+    }
+
+    private function cariMapping(string $event, ?string $konteks): JournalMapping
+    {
+        $kunci = [];
+        if ($konteks !== null) {
+            $kunci[] = $event.':'.$konteks;
+        }
+        $kunci[] = $event;
+
+        foreach ($kunci as $kunciEvent) {
+            $rows = JournalMapping::query()
+                ->where('event', $kunciEvent)
+                ->with(['akunDebit', 'akunKredit'])
+                ->limit(2)
+                ->get();
+
+            if ($rows->isEmpty()) {
+                continue;
+            }
+
+            if ($rows->count() > 1) {
+                throw new DomainException("Pemetaan jurnal {$kunciEvent} memiliki lebih dari satu baris; gunakan konteks yang lebih spesifik.");
+            }
+
+            $mapping = $rows->first();
+            if (! $mapping->akunDebit || ! $mapping->akunKredit) {
+                throw new DomainException("Akun pada pemetaan jurnal {$kunciEvent} tidak ditemukan.");
+            }
+
+            return $mapping;
+        }
+
+        throw new DomainException("Pemetaan jurnal untuk peristiwa {$kunci[0]} belum tersedia.");
+    }
+
+    private function periodeUntukTanggal(CarbonImmutable $tanggal): Period
+    {
+        $periode = Period::query()
+            ->where('bulan', $tanggal->month)
+            ->where('tahun', $tanggal->year)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $periode) {
+            $periode = Period::create([
+                'bulan' => $tanggal->month,
+                'tahun' => $tanggal->year,
+                'status' => PeriodeStatus::BUKA->value,
+            ]);
+        }
+
+        if ($periode->status === PeriodeStatus::TUTUP) {
+            throw new DomainException('Periode '.Format::bulan($tanggal->month).' '.$tanggal->year.' sudah ditutup. Jurnal tidak dapat dicatat.');
+        }
+
+        return $periode;
+    }
+
+    private function tanggalValid(mixed $nilai, string $label): CarbonImmutable
+    {
+        try {
+            return CarbonImmutable::parse((string) $nilai);
+        } catch (\Throwable) {
+            throw new InvalidArgumentException("{$label} tidak valid.");
+        }
+    }
+
+    private function penggunaValid(mixed $idUser): User
+    {
+        $user = User::query()->find((int) $idUser);
+
+        if (! $user) {
+            throw new InvalidArgumentException('Pengguna pencatat jurnal tidak ditemukan.');
+        }
+
+        return $user;
     }
 }

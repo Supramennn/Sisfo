@@ -20,4 +20,10 @@ return [
         'ALA_CARTE' => env('SENJU_WAREHOUSE_ALA_CARTE', 'KITCHEN'),
         'MINUMAN' => env('SENJU_WAREHOUSE_MINUMAN', 'BAR'),
     ],
+    // Pemilihan akun kas/bank mengikuti tipe pada cashbank_accounts.
+    'kasbank_metode_bayar' => [
+        'TUNAI' => env('SENJU_KASBANK_TUNAI', 'KAS'),
+        'KARTU' => env('SENJU_KASBANK_KARTU', 'BANK'),
+        'QRIS' => env('SENJU_KASBANK_QRIS', 'BANK'),
+    ],
 ];

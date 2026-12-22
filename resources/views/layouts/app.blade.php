@@ -134,10 +134,16 @@
                         COA dan Periode
                     </a>
                 @endcan
-                @can('view-journal')
+                @can('viewAny', \App\Models\Journal::class)
                     <a href="{{ route('akuntansi.jurnal') }}"
                        class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('akuntansi.jurnal') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
-                        Jurnal (M6)
+                        Jurnal
+                    </a>
+                @endcan
+                @can('viewAny', \App\Models\CashbankAccount::class)
+                    <a href="{{ route('akuntansi.kasbank') }}"
+                       class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('akuntansi.kasbank') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
+                        Kas-bank dan Hutang
                     </a>
                 @endcan
 

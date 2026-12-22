@@ -7,6 +7,7 @@ use App\Enums\MetodeBayar;
 use App\Enums\Peran;
 use App\Enums\StatusSale;
 use App\Enums\TipeMutasi;
+use App\Events\TransaksiTerposting;
 use App\Models\Menu;
 use App\Models\Recipe;
 use App\Models\Sale;
@@ -96,7 +97,8 @@ class SalesService
 
             if ($cukup) {
                 $sale->load('items.menu.recipes.item');
-                $this->postingStok($sale, $pada);
+                $hppPerKategori = $this->postingStok($sale, $pada);
+                $this->catatJurnalPenjualan($sale, $hppPerKategori);
             }
 
             return $sale->fresh(['user', 'items.menu']);
@@ -144,8 +146,9 @@ class SalesService
 
             // Muat ulang relasi agar qty dan resep yang diposting sama dengan hasil pengecekan.
             $data->load('items.menu.recipes.item');
-            $this->postingStok($data, $pada);
+            $hppPerKategori = $this->postingStok($data, $pada);
             $data->update(['status' => StatusSale::SELESAI->value]);
+            $this->catatJurnalPenjualan($data, $hppPerKategori);
 
             return $data->fresh(['user', 'items.menu']);
         });
@@ -383,9 +386,13 @@ class SalesService
         return $kurang;
     }
 
-    private function postingStok(Sale $sale, CarbonImmutable $pada): void
+    /**
+     * @return array<string, string> total HPP per kategori item untuk jurnal persediaan
+     */
+    private function postingStok(Sale $sale, CarbonImmutable $pada): array
     {
         $tanggal = $pada->toDateString();
+        $hppPerKategori = [];
 
         foreach ($sale->items as $saleItem) {
             /** @var Menu|null $menu */
@@ -417,6 +424,8 @@ class SalesService
                     true,
                 );
 
+                $kategori = $recipe->item->kategori->value;
+
                 foreach ($alokasi as $bagian) {
                     $qty = (string) $bagian['qty'];
                     $hargaSatuan = (string) $bagian['harga_satuan'];
@@ -434,12 +443,75 @@ class SalesService
                         $sale->id_sale,
                     );
 
-                    $hppBaris = bcadd($hppBaris, Uang::kali($qty, $hargaSatuan), 2);
+                    $nilaiBagian = Uang::kali($qty, $hargaSatuan);
+                    $hppBaris = bcadd($hppBaris, $nilaiBagian, 2);
+                    $hppPerKategori[$kategori] = bcadd($hppPerKategori[$kategori] ?? '0.00', $nilaiBagian, 2);
                 }
             }
 
             $saleItem->update(['hpp' => $hppBaris]);
         }
+
+        return $hppPerKategori;
+    }
+
+    /**
+     * @param  array<string, string>  $hppPerKategori
+     */
+    private function catatJurnalPenjualan(Sale $sale, array $hppPerKategori): void
+    {
+        $konteksKas = $this->konteksKasBank($sale->metode_bayar);
+        $baris = [];
+
+        if (bccomp((string) $sale->subtotal, '0', 2) === 1) {
+            $baris[] = [
+                'event' => 'penjualan_pendapatan',
+                'konteks' => $konteksKas,
+                'nominal' => (string) $sale->subtotal,
+            ];
+        }
+
+        if (bccomp((string) $sale->pb1, '0', 2) === 1) {
+            $baris[] = [
+                'event' => 'penjualan_pb1',
+                'konteks' => $konteksKas,
+                'nominal' => (string) $sale->pb1,
+            ];
+        }
+
+        foreach ($hppPerKategori as $kategori => $nominal) {
+            if (bccomp($nominal, '0', 2) === 1) {
+                $baris[] = [
+                    'event' => 'hpp_penjualan',
+                    'konteks' => $kategori,
+                    'nominal' => $nominal,
+                ];
+            }
+        }
+
+        if ($baris === []) {
+            return;
+        }
+
+        TransaksiTerposting::dispatch(
+            'SALE',
+            (int) $sale->id_sale,
+            $sale->tgl->toDateString(),
+            (int) $sale->id_user,
+            "Penjualan {$sale->no_sale}",
+            $baris,
+        );
+    }
+
+    private function konteksKasBank(MetodeBayar $metode): string
+    {
+        $konteks = (string) config('senju.kasbank_metode_bayar.'.$metode->value, $metode === MetodeBayar::TUNAI ? 'KAS' : 'BANK');
+
+        if (! in_array($konteks, ['KAS', 'BANK'], true)) {
+            throw new DomainException("Konfigurasi akun kas/bank untuk metode {$metode->label()} tidak valid.");
+        }
+
+        return $konteks;
     }
 
     private function qtyBeliDariResep(string $qtyMenu, Recipe $recipe): string

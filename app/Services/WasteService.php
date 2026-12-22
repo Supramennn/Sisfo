@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\JenisWaste;
 use App\Enums\TipeMutasi;
+use App\Events\TransaksiTerposting;
 use App\Models\Batch;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -101,8 +102,10 @@ class WasteService
                 'catatan' => $catatan,
             ]);
 
+            $nominalKategori = [];
+
             foreach ($baris as $line) {
-                $batch = Batch::query()->lockForUpdate()->findOrFail($line['batch']->id_batch);
+                $batch = Batch::query()->lockForUpdate()->with('item')->findOrFail($line['batch']->id_batch);
 
                 $this->inventory->kurangiStok($idWarehouse, $batch->id_batch, $line['qty']);
 
@@ -125,6 +128,31 @@ class WasteService
                     $this->inventory->nilaiMutasi('-'.$line['qty'], (string) $batch->harga_satuan),
                     'WASTE',
                     $waste->id_waste,
+                );
+
+                $kategori = $batch->item?->kategori?->value;
+                if ($kategori !== null && bccomp($nilai, '0', 2) === 1) {
+                    $nominalKategori[$kategori] = bcadd($nominalKategori[$kategori] ?? '0.00', $nilai, 2);
+                }
+            }
+
+            $barisJurnal = [];
+            foreach ($nominalKategori as $kategori => $nominal) {
+                $barisJurnal[] = [
+                    'event' => 'waste_trimming',
+                    'konteks' => $kategori,
+                    'nominal' => $nominal,
+                ];
+            }
+
+            if ($barisJurnal !== []) {
+                TransaksiTerposting::dispatch(
+                    'WASTE',
+                    (int) $waste->id_waste,
+                    $tgl->toDateString(),
+                    $idUser,
+                    'Waste dan trimming',
+                    $barisJurnal,
                 );
             }
 

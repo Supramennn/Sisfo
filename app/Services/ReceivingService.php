@@ -6,6 +6,7 @@ use App\Enums\PeriodeStatus;
 use App\Enums\StatusBayar;
 use App\Enums\StatusPo;
 use App\Enums\TipeMutasi;
+use App\Events\TransaksiTerposting;
 use App\Models\Batch;
 use App\Models\GoodsReceipt;
 use App\Models\GrItem;
@@ -189,6 +190,7 @@ class ReceivingService
                 $barisDiproses[] = [
                     'id_item' => (int) $idItem,
                     'nama' => $nama,
+                    'kategori' => $poItem->item->kategori->value,
                     'qty_diterima' => $qtyTerima,
                     'qty_ditolak' => $qtyTolak,
                     'harga_satuan' => Uang::normalisasi((string) $poItem->harga, 2),
@@ -214,6 +216,7 @@ class ReceivingService
             ]);
 
             $saatIni = now();
+            $nominalKategori = [];
 
             foreach ($barisDiproses as $baris) {
                 $grItem = $receipt->items()->create([
@@ -261,6 +264,9 @@ class ReceivingService
                     ]);
                 }
 
+                $nilaiBaris = Uang::kali($baris['qty_diterima'], $baris['harga_satuan']);
+                $nominalKategori[$baris['kategori']] = bcadd($nominalKategori[$baris['kategori']] ?? '0.00', $nilaiBaris, 2);
+
                 StockMovement::create([
                     'tgl' => $tglTerimaString,
                     'id_item' => $baris['id_item'],
@@ -268,13 +274,35 @@ class ReceivingService
                     'id_warehouse' => $idWarehouse,
                     'tipe_mutasi' => TipeMutasi::GR->value,
                     'qty' => $baris['qty_diterima'],
-                    'nilai' => Uang::kali($baris['qty_diterima'], $baris['harga_satuan']),
+                    'nilai' => $nilaiBaris,
                     'ref_tipe' => 'GR',
                     'ref_id' => $receipt->id_gr,
                 ]);
 
                 $item = Item::query()->lockForUpdate()->findOrFail($baris['id_item']);
                 $item->update(['harga_beli_terakhir' => $baris['harga_satuan']]);
+            }
+
+            $barisJurnal = [];
+            foreach ($nominalKategori as $kategori => $nominal) {
+                if (bccomp($nominal, '0', 2) === 1) {
+                    $barisJurnal[] = [
+                        'event' => 'penerimaan_barang',
+                        'konteks' => $kategori,
+                        'nominal' => $nominal,
+                    ];
+                }
+            }
+
+            if ($barisJurnal !== []) {
+                TransaksiTerposting::dispatch(
+                    'GR',
+                    (int) $receipt->id_gr,
+                    $tglTerimaString,
+                    $idUser,
+                    "Penerimaan barang {$receipt->no_gr}",
+                    $barisJurnal,
+                );
             }
 
             $sisaSetelah = $this->sisaPerItem($po->fresh('items'));

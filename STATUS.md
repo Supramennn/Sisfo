@@ -11,7 +11,7 @@ Terakhir diperbarui: 22 Desember 2026
 | M3 | Purchase order, penerimaan barang, batch, update harga beli terakhir | Selesai |
 | M4 | FEFO, stok per batch, kartu stok, transfer, waste, opname, peringatan | Selesai |
 | M5 | Resep dan yield, penjualan, HPP | Selesai |
-| M6 | Event transaksi terposting, jurnal otomatis, kas bank, hutang, tutup periode | Belum mulai |
+| M6 | Event transaksi terposting, jurnal otomatis, kas bank, hutang, tutup periode | Selesai |
 | M7 | Laporan, dashboard akuntansi, ekspor PDF dan Excel | Belum mulai |
 
 ## Yang sudah dikerjakan
@@ -70,13 +70,36 @@ Terakhir diperbarui: 22 Desember 2026
 - `DemoSeeder` menambahkan contoh menu Omakase Senju, Nigiri Salmon, dan Ocha beserta resepnya.
 - Kartu dashboard "Menu aktif" dan "Penjualan hari ini" sesuai izin peran, serta menu Penjualan di sidebar.
 
+### M6: akuntansi
+
+- Migrasi tabel `journals`, `journal_lines`, `cashbank_accounts`, dan `payments` sesuai `DESIGN.md` D5, termasuk indeks wajib `journals (id_periode, tgl)` dan `journal_lines (id_jurnal)`.
+- Enum `SumberJurnal` dan `TipeKasBank`; model `Journal`, `JournalLine`, `CashbankAccount`, dan `Payment` dengan relasi ke periode, akun, pengguna, penerimaan barang; seluruh model baru terdaftar di audit observer.
+- Event `TransaksiTerposting` dan listener `PostingJurnalListener` yang memanggil `AccountingService::catatJurnalOtomatis` di dalam transaksi yang sama dengan posting stok.
+- `AccountingService`:
+  - `catatJurnalOtomatis`: membaca akun dari `journal_mappings` berdasarkan event dan konteks, menjumlahkan debit/kredit per akun, menolak jurnal tidak seimbang dan periode TUTUP, membuat nomor `JU-####`.
+  - `catatJurnalManual` dan `balikJurnal`: validasi minimal dua baris bermakna, satu baris hanya debit atau kredit, wajib seimbang; jurnal balik memakai `ref_tipe = KOREKSI` dan menolak balik ganda.
+  - `catatPembayaran`: menolak kelebihan bayar dan periode tutup, memperbarui `status_bayar` menjadi LUNAS saat sisa hutang nol, lalu membentuk jurnal Hutang Usaha → Kas/Bank.
+  - `daftarHutang`, `saldoKasBank`, `buatPeriode`, `ubahStatusPeriode`, dan `dampakTutupPeriode` (jumlah jurnal, total debit, penjualan menunggu stok, transfer belum selesai).
+- Integrasi jurnal otomatis pada layanan transaksi:
+  - `ReceivingService`: Persediaan sesuai kategori item → Hutang Usaha, agregasi per kategori.
+  - `SalesService`: Kas/Bank sesuai metode bayar → Pendapatan dan Hutang PB1, serta HPP → Persediaan per kategori dari biaya batch FEFO.
+  - `WasteService`: Biaya Waste dan Susut → Persediaan per kategori.
+  - `OpnameService`: Selisih Persediaan ↔ Persediaan per kategori untuk selisih kurang/lebih.
+- `JournalMappingSeeder` memuat pemetaan kontekstual (`event:KONTEKS`) untuk kategori item dan tipe kas/bank; `CashbankAccountSeeder` membuat akun Kas dan Bank; `config/senju.php` memetakan metode bayar ke tipe kas/bank.
+- Policy `JournalPolicy`, `CashbankAccountPolicy`, dan `PaymentPolicy`; hanya Finance yang dapat mencatat pembayaran hutang, sedangkan Finance dan Manajer Accounting dapat melihat jurnal serta kas-bank.
+- Layar Livewire dan Blade:
+  - Jurnal (`/akuntansi/jurnal`): filter periode dan sumber, detail debit-kredit, form jurnal penyesuaian manual, dan tombol jurnal balik.
+  - Kas-bank dan Hutang (`/akuntansi/kas-bank`): saldo kas-bank, daftar hutang menurut jatuh tempo dengan penanda terlambat, form pembayaran, dan riwayat pembayaran.
+  - Dialog dampak tutup periode di halaman COA dan Periode sebelum Manajer Accounting menutup periode.
+- Menu Jurnal dan Kas-bank dan Hutang di sidebar sesuai izin peran.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 112 passed, 943 assertions.
-  - M5: `ResepTest` 5, `PenjualanTest` 8; `RbacTest` dan `SeederTest` diperbarui.
+- `php artisan test --compact`: 126 passed, 1086 assertions.
+  - M6: `JurnalOtomatisTest` 11, `AkuntansiUiTest` 2; `RbacTest`, `CoaPeriodTest`, dan `SeederTest` diperbarui.
 - `./vendor/bin/pint --test`: passed.
 - `npm run build`: sukses.
-- Seeder diuji idempoten lewat `SeederTest` (3 menu, 7 baris resep, 5 pengguna).
+- Seeder diuji idempoten lewat `SeederTest` (3 menu, 7 baris resep, 5 pengguna, 2 akun kas/bank).
 
 ## Cara menjalankan
 
@@ -93,7 +116,9 @@ php artisan test
 
 ## Catatan dan keputusan
 
-- Jurnal otomatis untuk transaksi M3, M4, dan M5 belum dibuat karena menunggu event `TransaksiTerposting` di M6. Mapping jurnal sudah tersedia di seeder dan service tidak meng-hardcode kode akun.
+- Akun persediaan mengikuti kategori item (`SEAFOOD` 1-1300, `KERING` 1-1310, `MINUMAN` 1-1320) sehingga transfer item yang sama antar-warehouse tidak mengubah akun persediaan dan tidak membentuk jurnal (skema belum memiliki pemetaan warehouse ke akun). Mapping `transfer_persediaan` tetap disediakan sebagai data.
+- Pemetaan metode bayar ke tipe kas/bank diatur di `config/senju.php` (`TUNAI` → `KAS`, `KARTU`/`QRIS` → `BANK`). Perhitungan saldo dan hutang selalu memakai bcmath.
+- `journals`, `journal_lines`, dan `payments` yang sudah diposting tidak dapat diubah atau dihapus; koreksi hanya melalui jurnal balik.
 - Penjualan memotong stok dari lokasi sesuai jenis menu (`config/senju.php`: `warehouse_penjualan`), yaitu Kitchen untuk paket/a la carte dan Bar untuk minuman.
 - HPP standar resep memakai presisi penuh saat dihitung, tampilan qty dibulatkan maksimal 3 desimal dan rupiah dibulatkan ke rupiah penuh sesuai `DESIGN.md` A7.
 - Verifikasi lokal memakai SQLite. Target produksi tetap MySQL 8 dan Redis.
@@ -102,5 +127,4 @@ php artisan test
 
 ## Langkah berikutnya
 
-1. M6: event `TransaksiTerposting`, listener jurnal otomatis, kas bank, hutang, dan closing periode.
-2. M7: laporan laba rugi, neraca, kartu stok, dashboard, dan ekspor.
+1. M7: laporan laba rugi, neraca, kartu stok, HPP per menu, dashboard akuntansi, dan ekspor PDF/Excel.

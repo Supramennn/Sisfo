@@ -4,6 +4,8 @@ use App\Http\Controllers\LoginController;
 use App\Livewire\Admin\AuditLogList;
 use App\Livewire\Admin\UserManager;
 use App\Livewire\Akuntansi\AccountPeriodManager;
+use App\Livewire\Akuntansi\CashbankManager;
+use App\Livewire\Akuntansi\JournalManager;
 use App\Livewire\Dashboard;
 use App\Livewire\Master\ItemManager;
 use App\Livewire\Master\SupplierManager;
@@ -18,8 +20,10 @@ use App\Livewire\Stok\TransferManager;
 use App\Livewire\Stok\WasteManager;
 use App\Models\Account;
 use App\Models\AuditLog;
+use App\Models\CashbankAccount;
 use App\Models\GoodsReceipt;
 use App\Models\Item;
+use App\Models\Journal;
 use App\Models\Menu;
 use App\Models\Opname;
 use App\Models\PurchaseOrder;
@@ -72,8 +76,10 @@ Route::middleware(['auth', 'aktif'])->group(function () {
 
     Route::get('/akuntansi/coa', AccountPeriodManager::class)
         ->middleware('can:viewAny,'.Account::class)->name('akuntansi.coa');
-    Route::view('/akuntansi/jurnal', 'placeholder', ['judul' => 'Jurnal dan COA'])
-        ->middleware('can:view-journal')->name('akuntansi.jurnal');
+    Route::get('/akuntansi/jurnal', JournalManager::class)
+        ->middleware('can:viewAny,'.Journal::class)->name('akuntansi.jurnal');
+    Route::get('/akuntansi/kas-bank', CashbankManager::class)
+        ->middleware('can:viewAny,'.CashbankAccount::class)->name('akuntansi.kasbank');
 
     Route::get('/admin/pengguna', UserManager::class)
         ->middleware('can:viewAny,'.User::class)->name('admin.users');

@@ -172,8 +172,7 @@
                                 <td>
                                     @can('update', $period)
                                         @if($period->status->value === 'BUKA')
-                                            <button type="button" wire:click="ubahStatusPeriode({{ $period->id_periode }})"
-                                                    wire:confirm="Tutup periode {{ Format::bulan($period->bulan) }} {{ $period->tahun }}? Transaksi bertanggal periode ini akan ditolak."
+                                            <button type="button" wire:click="bukaDialogTutup({{ $period->id_periode }})"
                                                     class="btn-danger px-3">Tutup Periode</button>
                                         @else
                                             <button type="button" wire:click="ubahStatusPeriode({{ $period->id_periode }})"
@@ -188,6 +187,41 @@
                         @endforeach
                     </tbody>
                 </table>
+            </div>
+        @endif
+
+        @if($dialogTutupId && $dampakTutup)
+            <div class="card space-y-4 border-danger" role="dialog" aria-modal="true" aria-labelledby="judul-dialog-tutup">
+                <div>
+                    <h2 id="judul-dialog-tutup" class="h2">Dampak Tutup Periode</h2>
+                    <p class="text-sm text-muted mt-1">Periksa dampak berikut sebelum menutup periode. Setelah ditutup, seluruh transaksi dan jurnal bertanggal periode ini ditolak.</p>
+                </div>
+                <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Jumlah jurnal</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ $dampakTutup['jumlah_jurnal'] }}</dd>
+                    </div>
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Total debit jurnal</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ Format::rupiah($dampakTutup['total_debit']) }}</dd>
+                    </div>
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Penjualan menunggu stok</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ $dampakTutup['penjualan_menunggu_stok'] }}</dd>
+                    </div>
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Transfer belum selesai</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ $dampakTutup['transfer_belum_selesai'] }}</dd>
+                    </div>
+                </dl>
+                @error('periode') <p class="error" role="alert">{{ $message }}</p> @enderror
+                <div class="flex flex-wrap gap-3">
+                    <button type="button" wire:click="tutupPeriode({{ $dialogTutupId }})" class="btn-danger" wire:loading.attr="disabled" wire:target="tutupPeriode">
+                        <span wire:loading.remove wire:target="tutupPeriode">Tutup Periode Sekarang</span>
+                        <span wire:loading wire:target="tutupPeriode">Memproses...</span>
+                    </button>
+                    <button type="button" wire:click="batalTutup" class="btn-secondary">Batal</button>
+                </div>
             </div>
         @endif
     </section>

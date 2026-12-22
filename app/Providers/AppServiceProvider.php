@@ -5,13 +5,17 @@ namespace App\Providers;
 use App\Enums\Peran;
 use App\Models\Account;
 use App\Models\Batch;
+use App\Models\CashbankAccount;
 use App\Models\GoodsReceipt;
 use App\Models\GrItem;
 use App\Models\Item;
+use App\Models\Journal;
+use App\Models\JournalLine;
 use App\Models\JournalMapping;
 use App\Models\Menu;
 use App\Models\Opname;
 use App\Models\OpnameItem;
+use App\Models\Payment;
 use App\Models\Period;
 use App\Models\PoItem;
 use App\Models\PurchaseOrder;
@@ -53,7 +57,8 @@ class AppServiceProvider extends ServiceProvider
             GoodsReceipt::class, GrItem::class, Batch::class, StockMovement::class,
             Transfer::class, TransferItem::class, Waste::class, WasteItem::class,
             Opname::class, OpnameItem::class, Menu::class, Recipe::class,
-            Sale::class, SaleItem::class,
+            Sale::class, SaleItem::class, Journal::class, JournalLine::class,
+            CashbankAccount::class, Payment::class,
         ] as $model) {
             $model::observe(AuditObserver::class);
         }

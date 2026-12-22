@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Peran;
 use App\Enums\StatusOpname;
 use App\Enums\TipeMutasi;
+use App\Events\TransaksiTerposting;
 use App\Models\Item;
 use App\Models\Opname;
 use App\Models\User;
@@ -162,7 +163,7 @@ class OpnameService
             }
 
             if ($adaSelisih) {
-                $this->postingPenyesuaian($data, $tgl->toDateString());
+                $this->postingPenyesuaian($data, $tgl->toDateString(), (int) $data->id_user);
             }
 
             $data->update([
@@ -188,7 +189,7 @@ class OpnameService
             $tgl = CarbonImmutable::parse($data->tgl);
             $this->inventory->pastikanPeriodeBuka($tgl, 'Opname');
 
-            $this->postingPenyesuaian($data, $tgl->toDateString());
+            $this->postingPenyesuaian($data, $tgl->toDateString(), (int) $approver->id_user);
 
             $data->update([
                 'status' => StatusOpname::SELESAI->value,
@@ -242,9 +243,11 @@ class OpnameService
         return $this->nilaiSelisih($idWarehouse, $item, $selisih);
     }
 
-    private function postingPenyesuaian(Opname $opname, string $tgl): void
+    private function postingPenyesuaian(Opname $opname, string $tgl, ?int $idUser = null): void
     {
         $opname->loadMissing('items.item');
+        $kurangKategori = [];
+        $lebihKategori = [];
 
         foreach ($opname->items as $line) {
             $selisih = bcsub((string) $line->qty_fisik, (string) $line->qty_sistem, 3);
@@ -256,6 +259,8 @@ class OpnameService
 
                 continue;
             }
+
+            $kategori = $this->kategoriItem((int) $line->id_item, $line->item);
 
             if (bccomp($selisih, '0', 3) === -1) {
                 $qtyKurang = bcsub('0', $selisih, 3);
@@ -294,6 +299,10 @@ class OpnameService
                 $nilaiSigned = bccomp($nilaiTotal, '0', 2) === 0 ? '0.00' : '-'.$nilaiTotal;
                 $line->update(['nilai_selisih' => $nilaiSigned]);
 
+                if (bccomp($nilaiTotal, '0', 2) === 1) {
+                    $kurangKategori[$kategori] = bcadd($kurangKategori[$kategori] ?? '0.00', $nilaiTotal, 2);
+                }
+
                 continue;
             }
 
@@ -321,7 +330,49 @@ class OpnameService
             );
 
             $line->update(['nilai_selisih' => $nilai]);
+
+            if (bccomp($nilai, '0', 2) === 1) {
+                $lebihKategori[$kategori] = bcadd($lebihKategori[$kategori] ?? '0.00', $nilai, 2);
+            }
         }
+
+        $barisJurnal = [];
+        foreach ($kurangKategori as $kategori => $nominal) {
+            $barisJurnal[] = [
+                'event' => 'opname_kurang',
+                'konteks' => $kategori,
+                'nominal' => $nominal,
+            ];
+        }
+        foreach ($lebihKategori as $kategori => $nominal) {
+            $barisJurnal[] = [
+                'event' => 'opname_lebih',
+                'konteks' => $kategori,
+                'nominal' => $nominal,
+            ];
+        }
+
+        if ($barisJurnal !== []) {
+            TransaksiTerposting::dispatch(
+                'OPNAME',
+                (int) $opname->id_opname,
+                $tgl,
+                $idUser ?? (int) $opname->id_user,
+                "Penyesuaian opname #{$opname->id_opname}",
+                $barisJurnal,
+            );
+        }
+    }
+
+    private function kategoriItem(int $idItem, ?Item $item): string
+    {
+        $data = $item ?? Item::withTrashed()->find($idItem);
+
+        if (! $data) {
+            throw new DomainException('Item opname tidak ditemukan untuk jurnal.');
+        }
+
+        return $data->kategori->value;
     }
 
     private function nilaiSelisih(int $idWarehouse, Item $item, string $selisih): string

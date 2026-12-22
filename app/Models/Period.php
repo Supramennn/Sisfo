@@ -6,6 +6,7 @@ use App\Enums\PeriodeStatus;
 use Database\Factories\PeriodFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Period extends Model
 {
@@ -25,5 +26,10 @@ class Period extends Model
             'tahun' => 'integer',
             'status' => PeriodeStatus::class,
         ];
+    }
+
+    public function journals(): HasMany
+    {
+        return $this->hasMany(Journal::class, 'id_periode', 'id_periode');
     }
 }

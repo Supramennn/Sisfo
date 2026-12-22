@@ -63,4 +63,9 @@ class GoodsReceipt extends Model
     {
         return $this->hasManyThrough(Batch::class, GrItem::class, 'id_gr', 'id_gr_item', 'id_gr', 'id_gr_item');
     }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class, 'id_gr', 'id_gr');
+    }
 }
