@@ -1,0 +1,194 @@
+@use('App\Support\Format')
+
+<div class="space-y-8">
+    <div>
+        <h1 class="h1">COA dan Periode</h1>
+        <p class="text-sm text-muted mt-1">Bagan akun dan periode pembukuan.</p>
+    </div>
+
+    <section class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h2 class="h2">Bagan Akun (COA)</h2>
+            @can('create', \App\Models\Account::class)
+                <button type="button" wire:click="bukaFormAkun" class="btn-primary">Tambah Akun</button>
+            @endcan
+        </div>
+
+        @if($formAkunOpen)
+            <form wire:submit="simpanAkun" class="card space-y-4">
+                <h3 class="h2">{{ $editingAkunId ? 'Ubah Akun' : 'Tambah Akun' }}</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="kode-akun" class="label">Kode akun</label>
+                        <input id="kode-akun" type="text" wire:model="kode" class="input" maxlength="20" required>
+                        @error('kode') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label for="nama-akun" class="label">Nama akun</label>
+                        <input id="nama-akun" type="text" wire:model="nama" class="input" maxlength="120" required>
+                        @error('nama') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label for="tipe-akun" class="label">Tipe</label>
+                        <select id="tipe-akun" wire:model="tipe" class="input" required>
+                            <option value="">Pilih tipe</option>
+                            @foreach($tipeOptions as $opsi)
+                                <option value="{{ $opsi->value }}">{{ $opsi->label() }}</option>
+                            @endforeach
+                        </select>
+                        @error('tipe') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label for="saldo-normal" class="label">Saldo normal</label>
+                        <select id="saldo-normal" wire:model="saldo_normal" class="input" required>
+                            <option value="">Pilih saldo normal</option>
+                            @foreach($saldoOptions as $opsi)
+                                <option value="{{ $opsi->value }}">{{ $opsi->value }}</option>
+                            @endforeach
+                        </select>
+                        @error('saldo_normal') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <button type="submit" class="btn-primary" wire:loading.attr="disabled" wire:target="simpanAkun">
+                        <span wire:loading.remove wire:target="simpanAkun">Simpan</span>
+                        <span wire:loading wire:target="simpanAkun">Menyimpan...</span>
+                    </button>
+                    <button type="button" wire:click="batalAkun" class="btn-secondary">Batal</button>
+                </div>
+            </form>
+        @endif
+
+        @error('akun')
+            <div class="alert-error" role="alert">{{ $message }}</div>
+        @enderror
+
+        <div>
+            <label for="cari-akun" class="sr-only">Cari akun</label>
+            <input id="cari-akun" type="search" wire:model.live.debounce.300ms="searchAkun" class="input md:max-w-sm"
+                   placeholder="Cari kode atau nama akun">
+        </div>
+
+        @if($accounts->isEmpty())
+            <div class="card text-center py-8">
+                <p class="text-sm text-muted">Belum ada akun yang cocok.</p>
+            </div>
+        @else
+            <p wire:loading role="status" class="text-sm text-muted">Memuat data akun...</p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Kode</th>
+                            <th>Nama akun</th>
+                            <th>Tipe</th>
+                            <th>Saldo normal</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($accounts as $account)
+                            <tr wire:key="akun-{{ $account->id_akun }}">
+                                <td class="font-medium text-ink whitespace-nowrap">{{ $account->kode }}</td>
+                                <td>{{ $account->nama }}</td>
+                                <td>{{ $account->tipe->label() }}</td>
+                                <td>{{ $account->saldo_normal->value }}</td>
+                                <td>
+                                    <div class="flex flex-wrap gap-2">
+                                        @can('update', $account)
+                                            <button type="button" wire:click="editAkun({{ $account->id_akun }})" class="btn-secondary px-3">Ubah</button>
+                                        @endcan
+                                        @can('delete', $account)
+                                            <button type="button" wire:click="hapusAkun({{ $account->id_akun }})"
+                                                    wire:confirm="Hapus akun {{ $account->kode }} {{ $account->nama }}?" class="btn-danger px-3">Hapus</button>
+                                        @endcan
+                                        @cannot('update', $account)
+                                            <span class="text-sm text-muted">Hanya baca</span>
+                                        @endcannot
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-4">{{ $accounts->links() }}</div>
+        @endif
+    </section>
+
+    <section class="space-y-4">
+        <h2 class="h2">Periode Pembukuan</h2>
+
+        @can('create', \App\Models\Period::class)
+            <form wire:submit="buatPeriode" class="card">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                    <div>
+                        <label for="bulan" class="label">Bulan</label>
+                        <select id="bulan" wire:model="bulan" class="input" required>
+                            <option value="">Pilih bulan</option>
+                            @for($b = 1; $b <= 12; $b++)
+                                <option value="{{ $b }}">{{ Format::bulan($b) }}</option>
+                            @endfor
+                        </select>
+                        @error('bulan') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label for="tahun" class="label">Tahun</label>
+                        <input id="tahun" type="number" inputmode="numeric" min="2000" max="2100" wire:model="tahun" class="input" required>
+                        @error('tahun') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <button type="submit" class="btn-primary w-full" wire:loading.attr="disabled" wire:target="buatPeriode">
+                            <span wire:loading.remove wire:target="buatPeriode">Tambah Periode</span>
+                            <span wire:loading wire:target="buatPeriode">Menyimpan...</span>
+                        </button>
+                    </div>
+                </div>
+            </form>
+        @endcan
+
+        @if($periods->isEmpty())
+            <div class="card text-center py-8">
+                <p class="text-sm text-muted">Belum ada periode pembukuan.</p>
+            </div>
+        @else
+            <p wire:loading role="status" class="text-sm text-muted">Memuat data periode...</p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Periode</th>
+                            <th>Status</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($periods as $period)
+                            <tr wire:key="periode-{{ $period->id_periode }}">
+                                <td class="font-medium text-ink">{{ Format::bulan($period->bulan) }} {{ $period->tahun }}</td>
+                                <td>
+                                    <span class="badge {{ $period->status->value === 'BUKA' ? 'badge-success' : 'badge-muted' }}">{{ $period->status->value }}</span>
+                                </td>
+                                <td>
+                                    @can('update', $period)
+                                        @if($period->status->value === 'BUKA')
+                                            <button type="button" wire:click="ubahStatusPeriode({{ $period->id_periode }})"
+                                                    wire:confirm="Tutup periode {{ Format::bulan($period->bulan) }} {{ $period->tahun }}? Transaksi bertanggal periode ini akan ditolak."
+                                                    class="btn-danger px-3">Tutup Periode</button>
+                                        @else
+                                            <button type="button" wire:click="ubahStatusPeriode({{ $period->id_periode }})"
+                                                    wire:confirm="Buka kembali periode {{ Format::bulan($period->bulan) }} {{ $period->tahun }}?"
+                                                    class="btn-secondary px-3">Buka Kembali</button>
+                                        @endif
+                                    @else
+                                        <span class="text-sm text-muted">Hanya baca</span>
+                                    @endcan
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+</div>

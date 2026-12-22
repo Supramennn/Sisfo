@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Providers;
+
+use App\Enums\Peran;
+use App\Models\Account;
+use App\Models\Batch;
+use App\Models\GoodsReceipt;
+use App\Models\GrItem;
+use App\Models\Item;
+use App\Models\JournalMapping;
+use App\Models\Opname;
+use App\Models\OpnameItem;
+use App\Models\Period;
+use App\Models\PoItem;
+use App\Models\PurchaseOrder;
+use App\Models\Role;
+use App\Models\StockMovement;
+use App\Models\Supplier;
+use App\Models\Transfer;
+use App\Models\TransferItem;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Models\Waste;
+use App\Models\WasteItem;
+use App\Observers\AuditObserver;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        //
+    }
+
+    public function boot(): void
+    {
+        DB::prohibitDestructiveCommands($this->app->isProduction());
+
+        Password::defaults(fn () => Password::min(10)->letters()->numbers()->mixedCase());
+
+        foreach ([
+            Item::class, Supplier::class, Warehouse::class, Account::class, Period::class,
+            JournalMapping::class, User::class, Role::class, PurchaseOrder::class, PoItem::class,
+            GoodsReceipt::class, GrItem::class, Batch::class, StockMovement::class,
+            Transfer::class, TransferItem::class, Waste::class, WasteItem::class,
+            Opname::class, OpnameItem::class,
+        ] as $model) {
+            $model::observe(AuditObserver::class);
+        }
+
+        Gate::define('view-journal', fn (User $user) => $user->hasAnyRole([Peran::FINANCE, Peran::MANAJER_AKUNTANSI]));
+
+        Paginator::defaultView('pagination.senju');
+        Paginator::defaultSimpleView('pagination.senju');
+    }
+}

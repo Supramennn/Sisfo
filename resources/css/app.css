@@ -1,0 +1,143 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+
+    --color-ink: #1F2A44;
+    --color-text: #2B3245;
+    --color-muted: #5A6378;
+    --color-surface: #FFFFFF;
+    --color-surface-alt: #EEF1F6;
+    --color-border: #C9D1DC;
+    --color-accent: #C8372D;
+    --color-info: #3A6EA5;
+    --color-success: #4F8A5B;
+    --color-warning: #C48A1A;
+    --color-danger: #B3261E;
+}
+
+@layer base {
+    body {
+        @apply bg-surface-alt text-text font-sans antialiased;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+@layer components {
+    .card {
+        @apply bg-surface border border-border rounded-xl p-4 md:p-6;
+    }
+
+    .h1 {
+        @apply text-2xl font-semibold text-ink;
+    }
+
+    .h2 {
+        @apply text-lg font-semibold text-ink;
+    }
+
+    .label {
+        @apply block text-[13px] font-medium text-muted mb-1;
+    }
+
+    .input {
+        @apply w-full min-h-11 md:min-h-10 rounded-md border border-muted bg-surface px-3 py-2 text-base md:text-sm text-text;
+    }
+
+    .btn {
+        @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+    }
+
+    .btn-primary {
+        @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-accent text-white hover:bg-[#A82B22];
+    }
+
+    .btn-secondary {
+        @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border border-ink text-ink bg-surface hover:bg-surface-alt;
+    }
+
+    .btn-danger {
+        @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-danger text-white hover:bg-[#8E1E17];
+    }
+
+    .table-wrap {
+        @apply overflow-x-auto border border-border rounded-xl bg-surface;
+    }
+
+    .table {
+        @apply w-full text-sm;
+    }
+
+    .table th {
+        @apply bg-surface-alt text-left font-semibold text-text px-4 py-3 border-b border-border whitespace-nowrap;
+    }
+
+    .table td {
+        @apply px-4 py-3 border-b border-border align-middle;
+    }
+
+    .table tbody tr:last-child td {
+        @apply border-b-0;
+    }
+
+    .num {
+        @apply text-right tabular-nums whitespace-nowrap;
+    }
+
+    .badge {
+        @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border whitespace-nowrap;
+    }
+
+    .badge-success {
+        @apply bg-[#EAF3EC] text-[#2F5E39] border-success;
+    }
+
+    .badge-danger {
+        @apply bg-[#FBE9E7] text-[#8E1E17] border-danger;
+    }
+
+    .badge-warning {
+        @apply bg-[#FBF3E2] text-[#7A5510] border-warning;
+    }
+
+    .badge-info {
+        @apply bg-[#E8F0F8] text-[#244A73] border-info;
+    }
+
+    .badge-muted {
+        @apply bg-surface-alt text-muted border-border;
+    }
+
+    .alert-error {
+        @apply bg-[#FBE9E7] border border-danger text-[#8E1E17] rounded-md px-3 py-2 text-sm;
+    }
+
+    .alert-warning {
+        @apply bg-[#FBF3E2] border border-warning text-[#7A5510] rounded-md px-3 py-2 text-sm;
+    }
+
+    .alert-success {
+        @apply bg-[#EAF3EC] border border-success text-[#2F5E39] rounded-md px-4 py-3 text-sm;
+    }
+
+    .help {
+        @apply text-xs text-muted mt-1;
+    }
+
+    .error {
+        @apply text-danger text-xs mt-1;
+    }
+}

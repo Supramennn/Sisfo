@@ -1,0 +1,138 @@
+<?php
+
+use App\Enums\Peran;
+use App\Livewire\Akuntansi\AccountPeriodManager;
+use App\Models\Role;
+use Database\Seeders\RoleSeeder;
+use Livewire\Livewire;
+
+it('menolak Sales membuka menu akuntansi dan administrasi', function () {
+    $sales = buatPengguna(Peran::SALES);
+
+    foreach (['/akuntansi/coa', '/akuntansi/jurnal', '/admin/pengguna', '/admin/audit', '/master/item', '/master/supplier', '/master/warehouse', '/pembelian/po', '/pembelian/penerimaan'] as $url) {
+        $this->actingAs($sales)->get($url)->assertForbidden();
+    }
+
+    $this->actingAs($sales)->get('/dashboard')
+        ->assertOk()
+        ->assertDontSee('COA dan Periode')
+        ->assertDontSee('Audit Log')
+        ->assertDontSee('Master Data')
+        ->assertDontSee('Purchase Order')
+        ->assertDontSee('Penerimaan Barang');
+});
+
+it('membatasi Inventory pada item dan lokasi simpan', function () {
+    $inventory = buatPengguna(Peran::INVENTORY);
+
+    $this->actingAs($inventory)->get('/master/item')->assertOk()->assertSee('Master Item');
+    $this->actingAs($inventory)->get('/master/warehouse')->assertOk();
+    $this->actingAs($inventory)->get('/master/supplier')->assertForbidden();
+    $this->actingAs($inventory)->get('/akuntansi/coa')->assertForbidden();
+    $this->actingAs($inventory)->get('/admin/audit')->assertForbidden();
+});
+
+it('membatasi Purchasing pada item dan supplier', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+
+    $this->actingAs($purchasing)->get('/master/item')->assertOk()->assertDontSee('Tambah Item');
+    $this->actingAs($purchasing)->get('/master/supplier')->assertOk()->assertSee('Tambah Supplier');
+    $this->actingAs($purchasing)->get('/akuntansi/coa')->assertForbidden();
+});
+
+it('memberi Finance akses baca COA dan jurnal tanpa hak ubah', function () {
+    $finance = buatPengguna(Peran::FINANCE);
+
+    $this->actingAs($finance)->get('/akuntansi/coa')->assertOk()->assertSee('COA dan Periode');
+    $this->actingAs($finance)->get('/akuntansi/jurnal')->assertOk();
+    $this->actingAs($finance)->get('/admin/pengguna')->assertForbidden();
+
+    Livewire::actingAs($finance)
+        ->test(AccountPeriodManager::class)
+        ->call('bukaFormAkun')
+        ->assertForbidden();
+});
+
+it('mengizinkan Manajer Accounting membuka semua menu', function () {
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+
+    $this->actingAs($manajer)->get('/dashboard')->assertOk()->assertSee('Audit Log');
+
+    foreach (['/master/warehouse', '/akuntansi/coa', '/akuntansi/jurnal', '/admin/pengguna', '/admin/audit'] as $url) {
+        $this->actingAs($manajer)->get($url)->assertOk();
+    }
+});
+
+it('membatasi menu stok sesuai peran', function () {
+    $sales = buatPengguna(Peran::SALES);
+
+    foreach (['/stok', '/stok/transfer', '/stok/waste', '/stok/opname'] as $url) {
+        $this->actingAs($sales)->get($url)->assertForbidden();
+    }
+
+    $this->actingAs($sales)->get('/dashboard')
+        ->assertOk()
+        ->assertDontSee('Stok per Batch')
+        ->assertDontSee('Transfer Stok')
+        ->assertDontSee('Waste')
+        ->assertDontSee('Opname');
+
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $this->actingAs($purchasing)->get('/stok')->assertOk()->assertSee('Stok per batch');
+    $this->actingAs($purchasing)->get('/stok/transfer')->assertForbidden();
+    $this->actingAs($purchasing)->get('/stok/waste')->assertForbidden();
+    $this->actingAs($purchasing)->get('/stok/opname')->assertForbidden();
+    $this->actingAs($purchasing)->get('/dashboard')
+        ->assertOk()
+        ->assertSee('Stok per Batch')
+        ->assertDontSee('Transfer Stok');
+
+    $inventory = buatPengguna(Peran::INVENTORY);
+    foreach (['/stok', '/stok/transfer', '/stok/waste', '/stok/opname'] as $url) {
+        $this->actingAs($inventory)->get($url)->assertOk();
+    }
+    $this->actingAs($inventory)->get('/dashboard')
+        ->assertOk()
+        ->assertSee('Transfer Stok')
+        ->assertSee('Waste')
+        ->assertSee('Opname');
+
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    $this->actingAs($manajer)->get('/stok/opname')->assertOk()->assertSee('Opname');
+    $this->actingAs($manajer)->get('/stok')->assertForbidden();
+    $this->actingAs($manajer)->get('/stok/transfer')->assertForbidden();
+    $this->actingAs($manajer)->get('/stok/waste')->assertForbidden();
+    $this->actingAs($manajer)->get('/dashboard')
+        ->assertOk()
+        ->assertSee('Opname')
+        ->assertDontSee('Stok per Batch');
+});
+
+it('menyimpan pemetaan izin per peran lewat seeder', function () {
+    $this->seed(RoleSeeder::class);
+
+    $sales = Role::findByName(Peran::SALES->value, 'web');
+    expect($sales->hasPermissionTo('penjualan.kelola'))->toBeTrue();
+    expect($sales->hasPermissionTo('jurnal.lihat'))->toBeFalse();
+    expect($sales->hasPermissionTo('stok.lihat'))->toBeFalse();
+
+    $inventory = Role::findByName(Peran::INVENTORY->value, 'web');
+    expect($inventory->hasPermissionTo('receipt.kelola'))->toBeTrue();
+    expect($inventory->hasPermissionTo('stok.lihat'))->toBeTrue();
+    expect($inventory->hasPermissionTo('transfer.kelola'))->toBeTrue();
+    expect($inventory->hasPermissionTo('waste.kelola'))->toBeTrue();
+    expect($inventory->hasPermissionTo('opname.kelola'))->toBeTrue();
+    expect($inventory->hasPermissionTo('purchase.kelola'))->toBeFalse();
+
+    $purchasing = Role::findByName(Peran::PURCHASING->value, 'web');
+    expect($purchasing->hasPermissionTo('purchase.kelola'))->toBeTrue();
+    expect($purchasing->hasPermissionTo('receipt.lihat'))->toBeTrue();
+    expect($purchasing->hasPermissionTo('receipt.kelola'))->toBeFalse();
+    expect($purchasing->hasPermissionTo('stok.lihat'))->toBeTrue();
+    expect($purchasing->hasPermissionTo('transfer.kelola'))->toBeFalse();
+
+    $manajer = Role::findByName(Peran::MANAJER_AKUNTANSI->value, 'web');
+    expect($manajer->hasPermissionTo('audit.lihat'))->toBeTrue();
+    expect($manajer->hasPermissionTo('approval.opname'))->toBeTrue();
+    expect(Role::query()->count())->toBe(5);
+});
