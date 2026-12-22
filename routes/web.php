@@ -10,6 +10,8 @@ use App\Livewire\Master\SupplierManager;
 use App\Livewire\Master\WarehouseManager;
 use App\Livewire\Pembelian\GoodsReceiptManager;
 use App\Livewire\Pembelian\PurchaseOrderManager;
+use App\Livewire\Penjualan\PenjualanManager;
+use App\Livewire\Penjualan\ResepManager;
 use App\Livewire\Stok\OpnameManager;
 use App\Livewire\Stok\StockList;
 use App\Livewire\Stok\TransferManager;
@@ -18,8 +20,10 @@ use App\Models\Account;
 use App\Models\AuditLog;
 use App\Models\GoodsReceipt;
 use App\Models\Item;
+use App\Models\Menu;
 use App\Models\Opname;
 use App\Models\PurchaseOrder;
+use App\Models\Sale;
 use App\Models\StockBalance;
 use App\Models\Supplier;
 use App\Models\Transfer;
@@ -60,6 +64,11 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->middleware('can:viewAny,'.Waste::class)->name('stok.waste');
     Route::get('/stok/opname', OpnameManager::class)
         ->middleware('can:viewAny,'.Opname::class)->name('stok.opname');
+
+    Route::get('/resep', ResepManager::class)
+        ->middleware('can:viewAny,'.Menu::class)->name('resep.index');
+    Route::get('/penjualan', PenjualanManager::class)
+        ->middleware('can:viewAny,'.Sale::class)->name('penjualan.index');
 
     Route::get('/akuntansi/coa', AccountPeriodManager::class)
         ->middleware('can:viewAny,'.Account::class)->name('akuntansi.coa');

@@ -9,12 +9,16 @@ use App\Models\GoodsReceipt;
 use App\Models\GrItem;
 use App\Models\Item;
 use App\Models\JournalMapping;
+use App\Models\Menu;
 use App\Models\Opname;
 use App\Models\OpnameItem;
 use App\Models\Period;
 use App\Models\PoItem;
 use App\Models\PurchaseOrder;
+use App\Models\Recipe;
 use App\Models\Role;
+use App\Models\Sale;
+use App\Models\SaleItem;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\Transfer;
@@ -48,7 +52,8 @@ class AppServiceProvider extends ServiceProvider
             JournalMapping::class, User::class, Role::class, PurchaseOrder::class, PoItem::class,
             GoodsReceipt::class, GrItem::class, Batch::class, StockMovement::class,
             Transfer::class, TransferItem::class, Waste::class, WasteItem::class,
-            Opname::class, OpnameItem::class,
+            Opname::class, OpnameItem::class, Menu::class, Recipe::class,
+            Sale::class, SaleItem::class,
         ] as $model) {
             $model::observe(AuditObserver::class);
         }

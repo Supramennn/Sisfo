@@ -3,10 +3,12 @@
 namespace Database\Seeders;
 
 use App\Enums\ItemKategori;
+use App\Enums\JenisMenu;
 use App\Enums\Peran;
 use App\Enums\PeriodeStatus;
 use App\Enums\WarehouseTipe;
 use App\Models\Item;
+use App\Models\Menu;
 use App\Models\Period;
 use App\Models\Role;
 use App\Models\Supplier;
@@ -30,6 +32,7 @@ class DemoSeeder extends Seeder
         $this->seedSupplier();
         $this->seedWarehouse();
         $this->seedItem();
+        $this->seedMenu();
         $this->seedPeriode();
     }
 
@@ -105,6 +108,53 @@ class DemoSeeder extends Seeder
                 ['kode' => $item['kode']],
                 array_merge($item, ['kategori' => $item['kategori']->value, 'aktif' => true]),
             );
+        }
+    }
+
+    private function seedMenu(): void
+    {
+        $items = Item::query()->pluck('id_item', 'kode');
+        $menus = [
+            [
+                'nama' => 'Omakase Senju', 'jenis' => JenisMenu::PAKET, 'harga_jual' => '1500000.00',
+                'resep' => [
+                    ['SJ-SLM-01', '50.000', '70.00'],
+                    ['SJ-TNA-01', '40.000', '75.00'],
+                    ['SJ-HMC-01', '35.000', '75.00'],
+                    ['KR-NRI-01', '1.000', '100.00'],
+                    ['KR-SHY-01', '15.000', '100.00'],
+                ],
+            ],
+            [
+                'nama' => 'Nigiri Salmon', 'jenis' => JenisMenu::ALA_CARTE, 'harga_jual' => '45000.00',
+                'resep' => [['SJ-SLM-01', '25.000', '70.00']],
+            ],
+            [
+                'nama' => 'Ocha', 'jenis' => JenisMenu::MINUMAN, 'harga_jual' => '35000.00',
+                'resep' => [['MN-OCH-01', '150.000', '100.00']],
+            ],
+        ];
+
+        foreach ($menus as $data) {
+            $menu = Menu::query()->updateOrCreate(
+                ['nama' => $data['nama']],
+                [
+                    'jenis' => $data['jenis']->value,
+                    'harga_jual' => $data['harga_jual'],
+                    'aktif' => true,
+                ],
+            );
+
+            foreach ($data['resep'] as [$kode, $qty, $yield]) {
+                if (! isset($items[$kode])) {
+                    continue;
+                }
+
+                $menu->recipes()->updateOrCreate(
+                    ['id_item' => $items[$kode]],
+                    ['qty_bersih' => $qty, 'yield_persen' => $yield],
+                );
+            }
         }
     }
 

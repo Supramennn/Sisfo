@@ -108,11 +108,33 @@ it('membatasi menu stok sesuai peran', function () {
         ->assertDontSee('Stok per Batch');
 });
 
+it('membatasi menu resep dan penjualan sesuai peran', function () {
+    $sales = buatPengguna(Peran::SALES);
+    $this->actingAs($sales)->get('/resep')->assertForbidden();
+    $this->actingAs($sales)->get('/penjualan')->assertOk()->assertSee('Penjualan');
+    $this->actingAs($sales)->get('/dashboard')
+        ->assertOk()
+        ->assertDontSee('Resep dan BOM')
+        ->assertDontSee('Menu aktif');
+
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $this->actingAs($inventory)->get('/resep')->assertOk()->assertSee('Resep dan BOM')->assertSee('Tambah Menu');
+    $this->actingAs($inventory)->get('/penjualan')->assertOk()->assertSee('Penjualan');
+    $this->actingAs($inventory)->get('/dashboard')->assertOk()->assertSee('Resep dan BOM');
+
+    foreach ([Peran::PURCHASING, Peran::FINANCE, Peran::MANAJER_AKUNTANSI] as $peran) {
+        $pengguna = buatPengguna($peran);
+        $this->actingAs($pengguna)->get('/resep')->assertForbidden();
+        $this->actingAs($pengguna)->get('/penjualan')->assertForbidden();
+    }
+});
+
 it('menyimpan pemetaan izin per peran lewat seeder', function () {
     $this->seed(RoleSeeder::class);
 
     $sales = Role::findByName(Peran::SALES->value, 'web');
     expect($sales->hasPermissionTo('penjualan.kelola'))->toBeTrue();
+    expect($sales->hasPermissionTo('penjualan.lihat'))->toBeTrue();
     expect($sales->hasPermissionTo('jurnal.lihat'))->toBeFalse();
     expect($sales->hasPermissionTo('stok.lihat'))->toBeFalse();
 
@@ -122,6 +144,8 @@ it('menyimpan pemetaan izin per peran lewat seeder', function () {
     expect($inventory->hasPermissionTo('transfer.kelola'))->toBeTrue();
     expect($inventory->hasPermissionTo('waste.kelola'))->toBeTrue();
     expect($inventory->hasPermissionTo('opname.kelola'))->toBeTrue();
+    expect($inventory->hasPermissionTo('resep.kelola'))->toBeTrue();
+    expect($inventory->hasPermissionTo('penjualan.approval'))->toBeTrue();
     expect($inventory->hasPermissionTo('purchase.kelola'))->toBeFalse();
 
     $purchasing = Role::findByName(Peran::PURCHASING->value, 'web');

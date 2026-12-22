@@ -14,4 +14,10 @@ return [
     'login_max_attempts' => (int) env('SENJU_LOGIN_MAX_ATTEMPTS', 5),
     'login_decay_detik' => (int) env('SENJU_LOGIN_DECAY_DETIK', 60),
     'demo_password' => env('SENJU_DEMO_PASSWORD'),
+    // Penjualan memotong stok dari lokasi yang ditentukan jenis menu (BR-04).
+    'warehouse_penjualan' => [
+        'PAKET' => env('SENJU_WAREHOUSE_PAKET', 'KITCHEN'),
+        'ALA_CARTE' => env('SENJU_WAREHOUSE_ALA_CARTE', 'KITCHEN'),
+        'MINUMAN' => env('SENJU_WAREHOUSE_MINUMAN', 'BAR'),
+    ],
 ];

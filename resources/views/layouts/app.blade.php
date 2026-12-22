@@ -105,6 +105,26 @@
                     </a>
                 @endcan
 
+                @php
+                    $bolehMenuPenjualan = auth()->user()->can('viewAny', \App\Models\Menu::class)
+                        || auth()->user()->can('viewAny', \App\Models\Sale::class);
+                @endphp
+                @if($bolehMenuPenjualan)
+                    <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Penjualan</p>
+                @endif
+                @can('viewAny', \App\Models\Menu::class)
+                    <a href="{{ route('resep.index') }}"
+                       class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('resep.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
+                        Resep dan BOM
+                    </a>
+                @endcan
+                @can('viewAny', \App\Models\Sale::class)
+                    <a href="{{ route('penjualan.index') }}"
+                       class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('penjualan.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
+                        Penjualan
+                    </a>
+                @endcan
+
                 @if(auth()->user()->hasAnyRole([\App\Enums\Peran::FINANCE, \App\Enums\Peran::MANAJER_AKUNTANSI]))
                     <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Akuntansi</p>
                 @endif

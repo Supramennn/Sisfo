@@ -5,8 +5,10 @@ namespace App\Livewire;
 use App\Enums\Peran;
 use App\Models\Account;
 use App\Models\Item;
+use App\Models\Menu;
 use App\Models\Period;
 use App\Models\PurchaseOrder;
+use App\Models\Sale;
 use App\Models\StockBalance;
 use App\Models\Supplier;
 use App\Models\User;
@@ -45,6 +47,25 @@ class Dashboard extends Component
                 'label' => 'PO terbuka',
                 'nilai' => PurchaseOrder::query()->whereIn('status', ['DIKIRIM', 'SEBAGIAN'])->count(),
                 'route' => 'pembelian.po',
+            ];
+        }
+
+        if (Gate::allows('viewAny', Menu::class)) {
+            $cards[] = [
+                'label' => 'Menu aktif',
+                'nilai' => Menu::query()->where('aktif', true)->count(),
+                'route' => 'resep.index',
+            ];
+        }
+
+        if (Gate::allows('viewAny', Sale::class)) {
+            $cards[] = [
+                'label' => 'Penjualan hari ini',
+                'nilai' => Sale::query()
+                    ->whereDate('tgl', now()->toDateString())
+                    ->where('status', '!=', 'BATAL')
+                    ->count(),
+                'route' => 'penjualan.index',
             ];
         }
 

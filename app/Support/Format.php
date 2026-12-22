@@ -11,10 +11,15 @@ final class Format
         $value = (string) ($value ?? '0');
         $negative = str_starts_with($value, '-');
         $value = ltrim($value, '-');
-        [$whole, $decimal] = array_pad(explode('.', $value, 2), 2, '0');
-        $whole = self::ribuan($whole);
 
-        return ($negative ? '-' : '').'Rp'.$whole;
+        if (! preg_match('/^\d+(\.\d+)?$/', $value)) {
+            $value = '0';
+        }
+
+        // Pembulatan setengah ke atas ke rupiah penuh tanpa float.
+        $whole = bcadd($value, '0.5', 0);
+
+        return ($negative && $whole !== '0' ? '-' : '').'Rp'.self::ribuan($whole);
     }
 
     public static function qty(string|int|null $value, string $satuan = ''): string
