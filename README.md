@@ -71,6 +71,21 @@ php artisan queue:work
 
 Seeder `DemoSeeder` membuat data awal dan akun demo dengan kata sandi yang diambil dari variabel lingkungan `SENJU_DEMO_PASSWORD` di `.env`. Jangan menuliskan kata sandi ke repositori.
 
+### Pengembangan lokal
+
+`.env.example` memakai default produksi (HTTPS dan Redis). Untuk menjalankan di komputer lokal tanpa HTTPS atau Redis, ubah `.env`:
+
+```dotenv
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://127.0.0.1:8000
+SESSION_SECURE_COOKIE=false
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+```
+
+Pastikan database dan pengguna MySQL di `.env` sudah ada, lalu jalankan `php artisan migrate --seed --force`. Isi `SENJU_DEMO_PASSWORD` dengan kata sandi demo pilihan Anda; bungkus dengan tanda kutip bila mengandung `#` karena karakter itu dianggap komentar di `.env`. Bila database lokal masih memakai skema lama (misalnya belum ada tabel `sales` atau kolom `users.id_role`), backup dulu, lalu jalankan `php artisan migrate:fresh --seed --force`. Bila memakai Redis untuk cache, pastikan Redis dapat menulis RDB; galat `MISCONF Redis ... unable to persist to disk` berarti cache Redis belum siap.
+
 ## Pengujian dan format kode
 
 ```bash

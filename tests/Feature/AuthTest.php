@@ -3,6 +3,7 @@
 use App\Enums\Peran;
 use App\Models\User;
 use Database\Factories\UserFactory;
+use Database\Seeders\RoleSeeder;
 
 it('mengarahkan tamu ke halaman masuk', function () {
     $this->get('/dashboard')->assertRedirect('/login');
@@ -23,6 +24,20 @@ it('menerima login pengguna aktif dan mengarahkan ke dashboard', function () {
 
     $this->assertAuthenticatedAs($user);
     $this->get('/dashboard')->assertOk()->assertSee('Budi');
+});
+
+it('mengizinkan Sales masuk lalu membuka dashboard dan layar penjualan', function () {
+    $this->seed(RoleSeeder::class);
+    $sales = buatPengguna(Peran::SALES, ['nama' => 'Andi Pratama', 'username' => 'sales']);
+
+    $this->post('/login', [
+        'username' => 'sales',
+        'password' => UserFactory::PASSWORD_DEMO,
+    ])->assertRedirect('/dashboard');
+
+    $this->assertAuthenticatedAs($sales);
+    $this->get('/dashboard')->assertOk()->assertSee('Andi Pratama');
+    $this->get('/penjualan')->assertOk()->assertSee('Penjualan');
 });
 
 it('menolak kata sandi salah dengan pesan generik', function () {

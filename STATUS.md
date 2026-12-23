@@ -1,6 +1,6 @@
 # Status Proyek SENJU Omakase
 
-Terakhir diperbarui: 22 Desember 2026
+Terakhir diperbarui: 23 Desember 2026
 
 ## Ringkasan modul
 
@@ -122,11 +122,19 @@ Terakhir diperbarui: 22 Desember 2026
 - Buka kembali periode memakai dialog dampak, wajib alasan minimal 10 karakter, dan alasannya tercatat di `audit_logs`.
 - Script backup `scripts/backup-database.sh` dan runbook `docs/backup-restore.md` ditambahkan.
 
+### Perbaikan login Sales dan lingkungan lokal (23 Desember 2026)
+
+- Login Sales lolos di database bersih; galat berasal dari lingkungan lokal: database MySQL `senju_omakase` masih memakai skema lama (tanpa `users.id_role`, tabel `sales`, dan tabel modul lain), pengguna MySQL `senju` belum ada, `.env` memakai default produksi dengan cookie `Secure`, dan Redis lokal menolak penulisan cache karena gagal menyimpan RDB (`MISCONF`).
+- Database lama dibackup ke `storage/app/private/senju_omakase_legacy_backup.sql`, lalu database lokal dibuat ulang lewat `php artisan migrate --seed --force` dan pengguna MySQL `senju` dibuat.
+- `.env` lokal disesuaikan untuk pengembangan (`APP_ENV=local`, `APP_DEBUG=true`, `APP_URL=http://127.0.0.1:8000`, `SESSION_SECURE_COOKIE=false`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`); `SENJU_DEMO_PASSWORD` diisi dan dikutip karena mengandung `#`.
+- Test regresi di `AuthTest`: Sales login lewat `POST /login`, membuka dashboard, lalu membuka `/penjualan`.
+- `README.md` mendapat bagian pengembangan lokal dan pemeriksaan skema database lama.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 135 passed, 1220 assertions.
+- `php artisan test --compact`: 136 passed, 1229 assertions.
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
-  - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`.
+  - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.
 - `npm run build`: sukses.
 - Seeder diuji idempoten lewat `SeederTest` (3 menu, 7 baris resep, 5 pengguna, 2 akun kas/bank).
@@ -152,7 +160,7 @@ php artisan test
 - `journals`, `journal_lines`, dan `payments` yang sudah diposting tidak dapat diubah atau dihapus; koreksi hanya melalui jurnal balik.
 - Penjualan memotong stok dari lokasi sesuai jenis menu (`config/senju.php`: `warehouse_penjualan`), yaitu Kitchen untuk paket/a la carte dan Bar untuk minuman.
 - HPP standar resep memakai presisi penuh saat dihitung, tampilan qty dibulatkan maksimal 3 desimal dan rupiah dibulatkan ke rupiah penuh sesuai `DESIGN.md` A7.
-- Verifikasi lokal memakai SQLite. Target produksi tetap MySQL 8 dan Redis.
+- Test otomatis memakai SQLite in-memory; lingkungan lokal memakai MySQL `senju_omakase` dan cache/queue database; target produksi tetap MySQL 8 dan Redis.
 - Stok tidak pernah dibuat negatif. Selisih opname di atas toleransi tidak mengubah stok sampai disetujui Manajer Accounting.
 - Transaksi terposting tidak dapat dihapus. Koreksi dilakukan lewat dokumen atau jurnal balik.
 - Neraca menghitung seluruh saldo kumulatif sampai akhir periode. Karena belum ada jurnal penutup, laba/rugi kumulatif disajikan sebagai baris "Laba Berjalan (Belum Ditutup)" di ekuitas agar persamaan akuntansi tetap seimbang.
