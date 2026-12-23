@@ -96,8 +96,16 @@ it('membatasi menu stok sesuai peran', function () {
     $this->actingAs($purchasing)->get('/stok/opname')->assertForbidden();
     $this->actingAs($purchasing)->get('/dashboard')
         ->assertOk()
-        ->assertSee('Stok per Batch')
-        ->assertDontSee('Transfer Stok');
+        ->assertSee('Supplier')
+        ->assertSee('Purchase Order')
+        ->assertSee('Purchase List')
+        ->assertSee('PO Analysis')
+        ->assertSee('PO Posting')
+        ->assertSee('Report PO')
+        ->assertSee('Report Purchase Aging')
+        ->assertDontSee('Stok per Batch')
+        ->assertDontSee('Transfer Stok')
+        ->assertDontSee('Penerimaan Barang');
 
     $inventory = buatPengguna(Peran::INVENTORY);
     foreach (['/stok', '/stok/transfer', '/stok/waste', '/stok/opname'] as $url) {
@@ -105,9 +113,36 @@ it('membatasi menu stok sesuai peran', function () {
     }
     $this->actingAs($inventory)->get('/dashboard')
         ->assertOk()
-        ->assertSee('Transfer Stok')
-        ->assertSee('Waste')
-        ->assertSee('Opname');
+        ->assertSee('Warehouse')
+        ->assertSee('Measurement')
+        ->assertSee('Inventory')
+        ->assertSee('Stock Opname')
+        ->assertSee('Stock Opname Posting')
+        ->assertSee('Stock Opname List')
+        ->assertDontSee('Transfer Stok')
+        ->assertDontSee('Waste')
+        ->assertDontSee('Resep dan BOM')
+        ->assertDontSee('Purchase Order');
+
+    $this->actingAs($inventory)->get('/master/measurement')->assertOk()->assertSee('Measurement');
+    foreach (['/stok/opname-posting', '/stok/opname-list'] as $url) {
+        $this->actingAs($inventory)->get($url)->assertOk();
+    }
+
+    $this->actingAs($purchasing)->get('/pembelian/purchase-list')->assertOk()->assertSee('Purchase List');
+    foreach (['/pembelian/po-analysis', '/pembelian/po-posting', '/pembelian/report-po', '/pembelian/purchase-aging'] as $url) {
+        $this->actingAs($purchasing)->get($url)->assertOk();
+    }
+
+    $this->actingAs($inventory)->get('/pembelian/purchase-list')->assertForbidden();
+    $this->actingAs($inventory)->get('/pembelian/po-analysis')->assertForbidden();
+    $this->actingAs($inventory)->get('/pembelian/report-po')->assertForbidden();
+    $this->actingAs($inventory)->get('/pembelian/purchase-aging')->assertForbidden();
+    $this->actingAs($inventory)->get('/pembelian/po-posting')->assertForbidden();
+
+    $this->actingAs($sales)->get('/master/measurement')->assertForbidden();
+    $this->actingAs($sales)->get('/pembelian/purchase-list')->assertForbidden();
+    $this->actingAs($sales)->get('/pembelian/po-analysis')->assertForbidden();
 
     $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
     $this->actingAs($manajer)->get('/stok/opname')->assertOk()->assertSee('Opname');
@@ -132,7 +167,7 @@ it('membatasi menu resep dan penjualan sesuai peran', function () {
     $inventory = buatPengguna(Peran::INVENTORY);
     $this->actingAs($inventory)->get('/resep')->assertOk()->assertSee('Resep dan BOM')->assertSee('Tambah Menu');
     $this->actingAs($inventory)->get('/penjualan')->assertOk()->assertSee('Penjualan');
-    $this->actingAs($inventory)->get('/dashboard')->assertOk()->assertSee('Resep dan BOM');
+    $this->actingAs($inventory)->get('/dashboard')->assertOk()->assertDontSee('Resep dan BOM');
 
     foreach ([Peran::PURCHASING, Peran::FINANCE, Peran::MANAJER_AKUNTANSI] as $peran) {
         $pengguna = buatPengguna($peran);
@@ -158,10 +193,13 @@ it('menyimpan pemetaan izin per peran lewat seeder', function () {
     expect($inventory->hasPermissionTo('opname.kelola'))->toBeTrue();
     expect($inventory->hasPermissionTo('resep.kelola'))->toBeTrue();
     expect($inventory->hasPermissionTo('penjualan.approval'))->toBeTrue();
+    expect($inventory->hasPermissionTo('measurement.kelola'))->toBeTrue();
     expect($inventory->hasPermissionTo('purchase.kelola'))->toBeFalse();
 
     $purchasing = Role::findByName(Peran::PURCHASING->value, 'web');
     expect($purchasing->hasPermissionTo('purchase.kelola'))->toBeTrue();
+    expect($purchasing->hasPermissionTo('purchase_list.kelola'))->toBeTrue();
+    expect($purchasing->hasPermissionTo('laporan.purchase'))->toBeTrue();
     expect($purchasing->hasPermissionTo('receipt.lihat'))->toBeTrue();
     expect($purchasing->hasPermissionTo('receipt.kelola'))->toBeFalse();
     expect($purchasing->hasPermissionTo('stok.lihat'))->toBeTrue();

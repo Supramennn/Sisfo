@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Account;
 use App\Models\Item;
 use App\Models\JournalMapping;
+use App\Models\Measurement;
 use App\Models\Supplier;
 use App\Models\Warehouse;
 use DomainException;
@@ -33,9 +34,43 @@ class MasterDataService
             'stok_min' => $data['stok_min'],
             'harga_beli_terakhir' => $data['harga_beli_terakhir'],
             'aktif' => (bool) ($data['aktif'] ?? true),
+            'id_satuan_beli' => Measurement::query()->where('simbol', $data['satuan_beli'])->value('id_measurement'),
+            'id_satuan_pakai' => Measurement::query()->where('simbol', $data['satuan_pakai'])->value('id_measurement'),
         ];
 
         return DB::transaction(fn () => $item ? tap($item)->update($attributes) : Item::create($attributes));
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function simpanMeasurement(array $data, ?Measurement $measurement = null): Measurement
+    {
+        $attributes = [
+            'kode' => strtoupper(trim((string) $data['kode'])),
+            'nama' => trim((string) $data['nama']),
+            'simbol' => trim((string) $data['simbol']),
+            'deskripsi' => isset($data['deskripsi']) && trim((string) $data['deskripsi']) !== ''
+                ? trim((string) $data['deskripsi'])
+                : null,
+            'aktif' => (bool) ($data['aktif'] ?? true),
+        ];
+
+        return DB::transaction(fn () => $measurement ? tap($measurement)->update($attributes) : Measurement::create($attributes));
+    }
+
+    public function hapusMeasurement(Measurement $measurement): void
+    {
+        $dipakai = Item::withTrashed()
+            ->where('id_satuan_beli', $measurement->id_measurement)
+            ->orWhere('id_satuan_pakai', $measurement->id_measurement)
+            ->exists();
+
+        if ($dipakai) {
+            throw new DomainException('Measurement masih dipakai oleh item dan tidak dapat dihapus.');
+        }
+
+        DB::transaction(fn () => $measurement->delete());
     }
 
     public function hapusItem(Item $item): void

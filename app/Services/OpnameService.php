@@ -11,6 +11,7 @@ use App\Models\Opname;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Support\Desimal;
+use App\Support\NomorDokumen;
 use App\Support\Uang;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -55,6 +56,7 @@ class OpnameService
             }
 
             $opname = Opname::create([
+                'no_opname' => NomorDokumen::berikutnya('OPN', 'opnames', 'no_opname', 'tgl', $tgl->toDateString()),
                 'tgl' => $tgl->toDateString(),
                 'id_warehouse' => $idWarehouse,
                 'status' => StatusOpname::DRAFT->value,
@@ -157,6 +159,7 @@ class OpnameService
                 $data->update([
                     'status' => StatusOpname::MENUNGGU_APPROVAL->value,
                     'id_approver' => null,
+                    'tgl_posting' => null,
                 ]);
 
                 return $data->fresh(['warehouse', 'user', 'items.item']);
@@ -169,6 +172,7 @@ class OpnameService
             $data->update([
                 'status' => StatusOpname::SELESAI->value,
                 'id_approver' => null,
+                'tgl_posting' => CarbonImmutable::now()->toDateString(),
             ]);
 
             return $data->fresh(['warehouse', 'user', 'items.item', 'approver']);
@@ -194,6 +198,7 @@ class OpnameService
             $data->update([
                 'status' => StatusOpname::SELESAI->value,
                 'id_approver' => $approver->id_user,
+                'tgl_posting' => CarbonImmutable::now()->toDateString(),
             ]);
 
             return $data->fresh(['warehouse', 'user', 'items.item', 'approver']);
@@ -214,6 +219,7 @@ class OpnameService
             $data->update([
                 'status' => StatusOpname::DRAFT->value,
                 'id_approver' => null,
+                'tgl_posting' => null,
             ]);
 
             return $data->fresh(['warehouse', 'user', 'items.item', 'approver']);

@@ -20,10 +20,12 @@ class RoleSeeder extends Seeder
                 'item.lihat', 'item.kelola', 'warehouse.lihat', 'purchase.lihat',
                 'receipt.kelola', 'stok.lihat', 'opname.kelola', 'waste.kelola', 'transfer.kelola',
                 'resep.kelola', 'penjualan.lihat', 'penjualan.approval',
+                'measurement.kelola',
             ],
             Peran::PURCHASING->value => [
                 'item.lihat', 'supplier.kelola', 'warehouse.lihat', 'purchase.kelola',
                 'purchase.lihat', 'receipt.lihat', 'stok.lihat',
+                'purchase_list.kelola', 'laporan.purchase',
             ],
             Peran::SALES->value => [
                 'penjualan.kelola', 'penjualan.lihat',

@@ -25,4 +25,15 @@ enum StatusPo: string
     {
         return in_array($this, [self::DIKIRIM, self::SEBAGIAN], true);
     }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::DRAFT => 'Draft',
+            self::DIKIRIM => 'Dikirim',
+            self::SEBAGIAN => 'Sebagian',
+            self::SELESAI => 'Selesai',
+            self::BATAL => 'Batal',
+        };
+    }
 }

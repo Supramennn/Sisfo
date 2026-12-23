@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 class PurchaseOrder extends Model
@@ -54,5 +55,10 @@ class PurchaseOrder extends Model
     public function receipts(): HasMany
     {
         return $this->hasMany(GoodsReceipt::class, 'id_po', 'id_po');
+    }
+
+    public function purchaseList(): HasOne
+    {
+        return $this->hasOne(PurchaseList::class, 'id_po', 'id_po');
     }
 }

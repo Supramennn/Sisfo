@@ -130,9 +130,25 @@ Terakhir diperbarui: 23 Desember 2026
 - Test regresi di `AuthTest`: Sales login lewat `POST /login`, membuka dashboard, lalu membuka `/penjualan`.
 - `README.md` mendapat bagian pengembangan lokal dan pemeriksaan skema database lama.
 
+### Fitur Purchasing dan Inventory lanjutan (23 Desember 2026)
+
+- Migrasi `2026_12_23_000001_add_purchasing_inventory_features.php`: tabel `measurements`, `purchase_lists`, `purchase_list_items`, kolom `items.id_satuan_beli`/`id_satuan_pakai`, serta `opnames.no_opname` dan `opnames.tgl_posting` (disetujui pemilik proyek, opsi 2.A).
+- Model dan seeder baru: `Measurement`, `PurchaseList`, `PurchaseListItem`, `StatusPurchaseList`, `MeasurementSeeder`; model baru terdaftar di `AuditObserver`; `DemoSeeder` menautkan satuan item ke master measurement.
+- Purchasing:
+  - `PurchaseListService` untuk draft, edit, preview, dan posting purchase list menjadi Purchase Order dalam satu transaksi; list terposting terkunci.
+  - `PurchaseReportService` untuk PO Analysis, Report PO, dan Report Purchase Aging (bcmath, bucket umur hutang dari termin supplier).
+  - Layar Livewire `PurchaseListManager`, `PoAnalysis`, `PoPosting`, `ReportPo`, dan `ReportPurchaseAging`, lengkap dengan policy/gate dan route baru.
+  - `PoPosting` memakai `PurchasingService::kirim` (DRAFT menjadi DIKIRIM) dan hanya untuk Purchasing; laporan pembelian dibatasi untuk Purchasing, Finance, dan Manajer Accounting.
+- Inventory:
+  - Master Measurement (`MeasurementManager`) dengan validasi server dan penolakan hapus bila masih dipakai item.
+  - `OpnamePosting` untuk meninjau serta menyetujui/menolak opname yang menunggu approval; penyelesaian mencatat `tgl_posting`.
+  - `StockReportService` dan `OpnameList` menampilkan Opening Qty, Qty In, Qty Stock, dan Qty Out per item/lokasi dari `stock_movements`, plus rincian mutasi (tombol Report).
+- Sidebar mengikuti keputusan 3.B: Purchasing hanya menampilkan Supplier, Purchase Order, Purchase List, PO Analysis, PO Posting, Report PO, Report Purchase Aging; Inventory hanya menampilkan Warehouse, Measurement, Inventory, Stock Opname, Stock Opname Posting, Stock Opname List. Route dan fitur lama tetap tersedia untuk peran lain.
+- Test baru: `PurchaseListTest` dan `InventoryFeatureTest`; `RbacTest` disesuaikan untuk menu baru dan batas akses laporan keuangan.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 136 passed, 1229 assertions.
+- `php artisan test --compact`: 144 passed, 1345 assertions (termasuk `PurchaseListTest` dan `InventoryFeatureTest`).
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.

@@ -12,12 +12,15 @@ use App\Models\Item;
 use App\Models\Journal;
 use App\Models\JournalLine;
 use App\Models\JournalMapping;
+use App\Models\Measurement;
 use App\Models\Menu;
 use App\Models\Opname;
 use App\Models\OpnameItem;
 use App\Models\Payment;
 use App\Models\Period;
 use App\Models\PoItem;
+use App\Models\PurchaseList;
+use App\Models\PurchaseListItem;
 use App\Models\PurchaseOrder;
 use App\Models\Recipe;
 use App\Models\Role;
@@ -56,6 +59,7 @@ class AppServiceProvider extends ServiceProvider
             Item::class, Supplier::class, Warehouse::class, Account::class, Period::class,
             JournalMapping::class, User::class, Role::class, PurchaseOrder::class, PoItem::class,
             GoodsReceipt::class, GrItem::class, Batch::class, StockMovement::class,
+            Measurement::class, PurchaseList::class, PurchaseListItem::class,
             Transfer::class, TransferItem::class, Waste::class, WasteItem::class,
             Opname::class, OpnameItem::class, Menu::class, Recipe::class,
             Sale::class, SaleItem::class, Journal::class, JournalLine::class,
@@ -66,6 +70,10 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('view-journal', fn (User $user) => $user->hasAnyRole([Peran::FINANCE, Peran::MANAJER_AKUNTANSI]));
         Gate::define('lihat-laporan', fn (User $user) => (new LaporanPolicy)->viewAny($user));
+        Gate::define('lihat-laporan-pembelian', fn (User $user) => $user->hasAnyRole([
+            Peran::PURCHASING, Peran::FINANCE, Peran::MANAJER_AKUNTANSI,
+        ]));
+        Gate::define('posting-po', fn (User $user) => $user->hasRole(Peran::PURCHASING));
 
         Paginator::defaultView('pagination.senju');
         Paginator::defaultSimpleView('pagination.senju');

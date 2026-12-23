@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             CoaSeeder::class,
             JournalMappingSeeder::class,
             CashbankAccountSeeder::class,
+            MeasurementSeeder::class,
             DemoSeeder::class,
         ]);
     }

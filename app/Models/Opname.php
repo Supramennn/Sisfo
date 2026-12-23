@@ -19,12 +19,13 @@ class Opname extends Model
 
     protected $primaryKey = 'id_opname';
 
-    protected $fillable = ['tgl', 'id_warehouse', 'status', 'id_user', 'id_approver'];
+    protected $fillable = ['no_opname', 'tgl', 'id_warehouse', 'status', 'id_user', 'id_approver', 'tgl_posting'];
 
     protected function casts(): array
     {
         return [
             'tgl' => 'date:Y-m-d',
+            'tgl_posting' => 'date:Y-m-d',
             'status' => StatusOpname::class,
         ];
     }

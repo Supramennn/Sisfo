@@ -10,13 +10,21 @@ use App\Livewire\Akuntansi\JournalManager;
 use App\Livewire\Dashboard;
 use App\Livewire\Laporan\LaporanManager;
 use App\Livewire\Master\ItemManager;
+use App\Livewire\Master\MeasurementManager;
 use App\Livewire\Master\SupplierManager;
 use App\Livewire\Master\WarehouseManager;
 use App\Livewire\Pembelian\GoodsReceiptManager;
+use App\Livewire\Pembelian\PoAnalysis;
+use App\Livewire\Pembelian\PoPosting;
+use App\Livewire\Pembelian\PurchaseListManager;
 use App\Livewire\Pembelian\PurchaseOrderManager;
+use App\Livewire\Pembelian\ReportPo;
+use App\Livewire\Pembelian\ReportPurchaseAging;
 use App\Livewire\Penjualan\PenjualanManager;
 use App\Livewire\Penjualan\ResepManager;
+use App\Livewire\Stok\OpnameList;
 use App\Livewire\Stok\OpnameManager;
+use App\Livewire\Stok\OpnamePosting;
 use App\Livewire\Stok\StockList;
 use App\Livewire\Stok\TransferManager;
 use App\Livewire\Stok\WasteManager;
@@ -26,8 +34,10 @@ use App\Models\CashbankAccount;
 use App\Models\GoodsReceipt;
 use App\Models\Item;
 use App\Models\Journal;
+use App\Models\Measurement;
 use App\Models\Menu;
 use App\Models\Opname;
+use App\Models\PurchaseList;
 use App\Models\PurchaseOrder;
 use App\Models\Sale;
 use App\Models\StockBalance;
@@ -56,9 +66,21 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->middleware('can:viewAny,'.Supplier::class)->name('suppliers.index');
     Route::get('/master/warehouse', WarehouseManager::class)
         ->middleware('can:viewAny,'.Warehouse::class)->name('warehouses.index');
+    Route::get('/master/measurement', MeasurementManager::class)
+        ->middleware('can:viewAny,'.Measurement::class)->name('measurements.index');
 
     Route::get('/pembelian/po', PurchaseOrderManager::class)
         ->middleware('can:viewAny,'.PurchaseOrder::class)->name('pembelian.po');
+    Route::get('/pembelian/purchase-list', PurchaseListManager::class)
+        ->middleware('can:viewAny,'.PurchaseList::class)->name('pembelian.purchase-list');
+    Route::get('/pembelian/po-analysis', PoAnalysis::class)
+        ->middleware('can:lihat-laporan-pembelian')->name('pembelian.po-analysis');
+    Route::get('/pembelian/po-posting', PoPosting::class)
+        ->middleware('can:posting-po')->name('pembelian.po-posting');
+    Route::get('/pembelian/report-po', ReportPo::class)
+        ->middleware('can:lihat-laporan-pembelian')->name('pembelian.report-po');
+    Route::get('/pembelian/purchase-aging', ReportPurchaseAging::class)
+        ->middleware('can:lihat-laporan-pembelian')->name('pembelian.purchase-aging');
     Route::get('/pembelian/penerimaan', GoodsReceiptManager::class)
         ->middleware('can:viewAny,'.GoodsReceipt::class)->name('pembelian.penerimaan');
 
@@ -70,6 +92,10 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->middleware('can:viewAny,'.Waste::class)->name('stok.waste');
     Route::get('/stok/opname', OpnameManager::class)
         ->middleware('can:viewAny,'.Opname::class)->name('stok.opname');
+    Route::get('/stok/opname-posting', OpnamePosting::class)
+        ->middleware('can:viewAny,'.Opname::class)->name('stok.opname-posting');
+    Route::get('/stok/opname-list', OpnameList::class)
+        ->middleware('can:viewAny,'.Opname::class)->name('stok.opname-list');
 
     Route::get('/resep', ResepManager::class)
         ->middleware('can:viewAny,'.Menu::class)->name('resep.index');

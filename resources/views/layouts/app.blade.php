@@ -33,6 +33,41 @@
                     Dashboard
                 </a>
 
+                @if(auth()->user()->hasRole(\App\Enums\Peran::PURCHASING))
+                    <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Purchasing</p>
+                    @can('viewAny', \App\Models\Supplier::class)
+                        <a href="{{ route('suppliers.index') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('suppliers.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Supplier</a>
+                    @endcan
+                    @can('viewAny', \App\Models\PurchaseOrder::class)
+                        <a href="{{ route('pembelian.po') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.po') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Purchase Order</a>
+                    @endcan
+                    @can('viewAny', \App\Models\PurchaseList::class)
+                        <a href="{{ route('pembelian.purchase-list') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.purchase-list') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Purchase List</a>
+                    @endcan
+                    @can('lihat-laporan-pembelian')
+                        <a href="{{ route('pembelian.po-analysis') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.po-analysis') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">PO Analysis</a>
+                        <a href="{{ route('pembelian.po-posting') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.po-posting') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">PO Posting</a>
+                        <a href="{{ route('pembelian.report-po') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.report-po') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Report PO</a>
+                        <a href="{{ route('pembelian.purchase-aging') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.purchase-aging') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Report Purchase Aging</a>
+                    @endcan
+                @elseif(auth()->user()->hasRole(\App\Enums\Peran::INVENTORY))
+                    <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Inventory</p>
+                    @can('viewAny', \App\Models\Warehouse::class)
+                        <a href="{{ route('warehouses.index') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('warehouses.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Warehouse</a>
+                    @endcan
+                    @can('viewAny', \App\Models\Measurement::class)
+                        <a href="{{ route('measurements.index') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('measurements.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Measurement</a>
+                    @endcan
+                    @can('viewAny', \App\Models\StockBalance::class)
+                        <a href="{{ route('stok.index') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('stok.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Inventory</a>
+                    @endcan
+                    @can('viewAny', \App\Models\Opname::class)
+                        <a href="{{ route('stok.opname') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('stok.opname') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Stock Opname</a>
+                        <a href="{{ route('stok.opname-posting') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('stok.opname-posting') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Stock Opname Posting</a>
+                        <a href="{{ route('stok.opname-list') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('stok.opname-list') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Stock Opname List</a>
+                    @endcan
+                @else
+
                 @can('viewAny', \App\Models\Item::class)
                     <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Master Data</p>
                 @endcan
@@ -166,6 +201,7 @@
                         Audit Log
                     </a>
                 @endcan
+                @endif
             </nav>
         </aside>
 

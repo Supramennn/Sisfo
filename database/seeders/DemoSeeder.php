@@ -8,6 +8,7 @@ use App\Enums\Peran;
 use App\Enums\PeriodeStatus;
 use App\Enums\WarehouseTipe;
 use App\Models\Item;
+use App\Models\Measurement;
 use App\Models\Menu;
 use App\Models\Period;
 use App\Models\Role;
@@ -104,9 +105,17 @@ class DemoSeeder extends Seeder
         ];
 
         foreach ($items as $item) {
+            $satuanBeli = Measurement::query()->where('simbol', $item['satuan_beli'])->value('id_measurement');
+            $satuanPakai = Measurement::query()->where('simbol', $item['satuan_pakai'])->value('id_measurement');
+
             Item::query()->updateOrCreate(
                 ['kode' => $item['kode']],
-                array_merge($item, ['kategori' => $item['kategori']->value, 'aktif' => true]),
+                array_merge($item, [
+                    'kategori' => $item['kategori']->value,
+                    'aktif' => true,
+                    'id_satuan_beli' => $satuanBeli,
+                    'id_satuan_pakai' => $satuanPakai,
+                ]),
             );
         }
     }
