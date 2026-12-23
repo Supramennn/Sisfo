@@ -214,6 +214,24 @@ class SalesService
         return $total;
     }
 
+    public function totalPenjualanPeriode(int $bulan, int $tahun): string
+    {
+        $awal = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $akhir = CarbonImmutable::parse($awal)->endOfMonth()->toDateString();
+
+        $rows = DB::table('sales')
+            ->whereBetween('tgl', [$awal, $akhir])
+            ->where('status', StatusSale::SELESAI->value)
+            ->pluck('total');
+
+        $total = '0.00';
+        foreach ($rows as $nilai) {
+            $total = bcadd($total, (string) $nilai, 2);
+        }
+
+        return $total;
+    }
+
     /**
      * @return array<int, array{nama: string, hpp: string}>
      */

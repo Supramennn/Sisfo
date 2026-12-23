@@ -391,6 +391,38 @@ it('mencatat penerimaan lewat layar dengan banner suhu dan qty lalu menyimpannya
     expect(Batch::query()->firstOrFail()->no_batch)->toBe('SAL-001');
 });
 
+it('menolak suhu terima di atas batas pada layanan dan layar', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+
+    $this->actingAs($inventory);
+
+    expect(fn () => app(ReceivingService::class)->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, [], ['suhu_terima' => '8'])
+    ))->toThrow(DomainException::class, 'melebihi batas');
+
+    expect(GoodsReceipt::query()->count())->toBe(0);
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaForm')
+        ->set('id_po', (string) $po->id_po)
+        ->set('id_warehouse', (string) $warehouse->id_warehouse)
+        ->set('tgl_terima', '2026-12-22')
+        ->set('no_faktur_supplier', 'INV-002')
+        ->set('suhu_terima', '8')
+        ->set('lines.0.qty_diterima', '2')
+        ->set('lines.0.no_batch', 'SAL-002')
+        ->set('lines.0.tgl_kedaluwarsa', '2026-12-25')
+        ->call('simpan')
+        ->assertHasErrors('penerimaan')
+        ->assertSee('melebihi batas');
+
+    expect(GoodsReceipt::query()->count())->toBe(0);
+});
+
 it('tombol tolak item mengisi qty ditolak dan mewajibkan alasan', function () {
     $purchasing = buatPengguna(Peran::PURCHASING);
     $inventory = buatPengguna(Peran::INVENTORY);

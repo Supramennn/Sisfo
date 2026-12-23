@@ -231,6 +231,22 @@ class InventoryService
         return $negatif ? '-'.$nilai : $nilai;
     }
 
+    public function nilaiPersediaan(): string
+    {
+        $rows = DB::table('stock_balances as sb')
+            ->join('batches as b', 'b.id_batch', '=', 'sb.id_batch')
+            ->where('sb.qty', '>', 0)
+            ->select(['sb.qty', 'b.harga_satuan'])
+            ->get();
+
+        $total = '0.00';
+        foreach ($rows as $row) {
+            $total = bcadd($total, Uang::kali((string) $row->qty, (string) $row->harga_satuan), 2);
+        }
+
+        return $total;
+    }
+
     public function catatMutasi(
         string $tgl,
         int $idItem,

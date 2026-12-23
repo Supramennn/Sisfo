@@ -30,6 +30,24 @@
                 <h2 id="judul-ringkasan-akuntansi" class="h2">Ringkasan Akuntansi {{ $ringkasanAkuntansi['label'] }}</h2>
                 <a href="{{ route('laporan.index') }}" class="btn-secondary px-3">Buka Laporan</a>
             </div>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="card">
+                    <p class="text-sm text-muted">Penjualan periode</p>
+                    <p class="text-xl font-semibold text-ink tabular-nums mt-1">{{ Format::rupiah($ringkasanAkuntansi['penjualan']) }}</p>
+                </div>
+                <div class="card">
+                    <p class="text-sm text-muted">HPP periode</p>
+                    <p class="text-xl font-semibold text-ink tabular-nums mt-1">{{ Format::rupiah($ringkasanAkuntansi['hpp']) }}</p>
+                </div>
+                <div class="card">
+                    <p class="text-sm text-muted">Nilai persediaan</p>
+                    <p class="text-xl font-semibold text-ink tabular-nums mt-1">{{ Format::rupiah($ringkasanAkuntansi['nilai_persediaan']) }}</p>
+                </div>
+                <div class="card">
+                    <p class="text-sm text-muted">Hutang jatuh tempo 7 hari</p>
+                    <p class="text-xl font-semibold text-ink tabular-nums mt-1">{{ Format::rupiah($ringkasanAkuntansi['hutang_jatuh_tempo']) }}</p>
+                </div>
+            </div>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div class="card">
                     <p class="text-sm text-muted">Pendapatan</p>

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AksiAudit;
 use App\Enums\PeriodeStatus;
 use App\Enums\StatusBayar;
 use App\Enums\StatusSale;
@@ -9,6 +10,7 @@ use App\Enums\StatusTransfer;
 use App\Enums\SumberJurnal;
 use App\Events\TransaksiTerposting;
 use App\Models\Account;
+use App\Models\AuditLog;
 use App\Models\CashbankAccount;
 use App\Models\GoodsReceipt;
 use App\Models\GrItem;
@@ -48,13 +50,43 @@ class AccountingService
         ]));
     }
 
-    public function ubahStatusPeriode(Period $period, PeriodeStatus $status): Period
+    public function ubahStatusPeriode(Period $period, PeriodeStatus $status, ?string $alasan = null): Period
     {
         if ($period->status === $status) {
             return $period;
         }
 
-        return DB::transaction(fn () => tap($period)->update(['status' => $status->value]));
+        $alasan = $alasan !== null ? trim($alasan) : null;
+        $membukaKembali = $status === PeriodeStatus::BUKA && $period->status === PeriodeStatus::TUTUP;
+
+        if ($membukaKembali) {
+            if ($alasan === null || $alasan === '') {
+                throw new DomainException('Alasan pembukaan kembali periode wajib diisi.');
+            }
+
+            if (mb_strlen($alasan) > 255) {
+                throw new InvalidArgumentException('Alasan pembukaan kembali periode maksimal 255 karakter.');
+            }
+        }
+
+        return DB::transaction(function () use ($period, $status, $alasan, $membukaKembali) {
+            $statusLama = $period->status;
+            $period->update(['status' => $status->value]);
+
+            if ($membukaKembali) {
+                AuditLog::create([
+                    'id_user' => Auth::id(),
+                    'tabel' => 'periods',
+                    'id_record' => $period->getKey(),
+                    'aksi' => AksiAudit::UPDATE->value,
+                    'nilai_lama' => ['status' => $statusLama->value],
+                    'nilai_baru' => ['status' => $status->value, 'alasan' => $alasan],
+                    'waktu' => now(),
+                ]);
+            }
+
+            return $period;
+        });
     }
 
     /**

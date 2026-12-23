@@ -102,6 +102,11 @@ class ReceivingService
             }
 
             $suhu = Desimal::normalisasi($data['suhu_terima'] ?? '', 'Suhu terima', 2, true);
+            $batasSuhu = Desimal::normalisasi((string) config('senju.suhu_terima_maks_c', 5), 'Batas suhu', 2, true);
+
+            if (bccomp($suhu, $batasSuhu, 2) === 1) {
+                throw new DomainException("Suhu terima {$suhu} °C melebihi batas {$batasSuhu} °C. Penerimaan tidak dapat disimpan.");
+            }
 
             $inputItems = [];
             foreach (($data['items'] ?? []) as $line) {

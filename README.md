@@ -101,3 +101,7 @@ tests/Feature/              # test fitur per modul
 ```
 
 Laporan yang sudah diekspor disimpan di disk `local` (dapat diubah lewat `SENJU_LAPORAN_DISK`) dan notifikasinya disimpan di cache. Setelah siap, laporan dapat diunduh dari halaman Laporan atau dashboard.
+
+## Backup dan pemulihan
+
+Script backup harian ada di `scripts/backup-database.sh`, dengan panduan cron, binary log, offsite, dan uji restore di `docs/backup-restore.md`.

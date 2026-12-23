@@ -10,12 +10,16 @@ use App\Enums\WarehouseTipe;
 use App\Jobs\GenerateLaporanExport;
 use App\Livewire\Laporan\LaporanManager;
 use App\Models\Account;
+use App\Models\GoodsReceipt;
+use App\Models\GrItem;
 use App\Models\Item;
 use App\Models\Journal;
 use App\Models\Menu;
 use App\Models\Period;
+use App\Models\PurchaseOrder;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\Supplier;
 use App\Models\Warehouse;
 use App\Services\AccountingService;
 use App\Services\InventoryService;
@@ -198,6 +202,67 @@ it('membatasi halaman laporan hanya untuk Finance dan Manajer Accounting', funct
     $this->actingAs($finance)->get('/laporan')->assertOk()->assertSee('Laporan')->assertSee('Laba Rugi');
     $this->actingAs($finance)->get('/dashboard')->assertOk()->assertSee('Laporan');
     $this->actingAs($manajer)->get('/laporan')->assertOk()->assertSee('Neraca');
+});
+
+it('menampilkan KPI penjualan, HPP, nilai persediaan, dan hutang jatuh tempo di dashboard', function () {
+    $finance = buatPengguna(Peran::FINANCE);
+    $salesUser = buatPengguna(Peran::SALES);
+    app(AccountingService::class)->buatPeriode(12, 2026);
+
+    m7CatatJurnal($finance, '2026-12-10', [
+        ['1-1100', '1100000', '0'],
+        ['4-1000', '0', '1000000'],
+        ['2-1200', '0', '100000'],
+    ]);
+
+    $item = Item::factory()->create(['kategori' => ItemKategori::SEAFOOD, 'satuan_beli' => 'kg']);
+    $warehouse = Warehouse::factory()->create();
+    buatBatchStok($item, $warehouse, '2.000', '400000.00', '2026-12-30', 'DASH-1', '2026-12-10');
+
+    $menu = Menu::factory()->create();
+    $sale = Sale::factory()->create([
+        'tgl' => '2026-12-15',
+        'subtotal' => '1000000.00',
+        'pb1' => '100000.00',
+        'total' => '1100000.00',
+    ]);
+    SaleItem::create([
+        'id_sale' => $sale->id_sale,
+        'id_menu' => $menu->id_menu,
+        'qty' => '1.000',
+        'harga' => '1000000.00',
+        'hpp' => '350000.00',
+    ]);
+
+    $supplier = Supplier::factory()->create(['termin_hari' => 3]);
+    $po = PurchaseOrder::factory()->create(['id_supplier' => $supplier->id_supplier]);
+    $gr = GoodsReceipt::factory()->create([
+        'id_po' => $po->id_po,
+        'tgl_terima' => now()->toDateString(),
+    ]);
+    GrItem::factory()->create([
+        'id_gr' => $gr->id_gr,
+        'id_item' => $item->id_item,
+        'qty_diterima' => '1.000',
+        'harga_satuan' => '150000.00',
+    ]);
+
+    $this->actingAs($finance)->get('/dashboard')
+        ->assertOk()
+        ->assertSee('Penjualan periode')
+        ->assertSee('Rp1.100.000')
+        ->assertSee('HPP periode')
+        ->assertSee('Rp350.000')
+        ->assertSee('Nilai persediaan')
+        ->assertSee('Rp800.000')
+        ->assertSee('Hutang jatuh tempo 7 hari')
+        ->assertSee('Rp150.000');
+
+    $this->actingAs($salesUser)->get('/dashboard')
+        ->assertOk()
+        ->assertSee('Penjualan hari ini')
+        ->assertDontSee('Nilai persediaan')
+        ->assertDontSee('Hutang jatuh tempo 7 hari');
 });
 
 it('menampilkan laporan dan mengekspor Excel serta PDF melalui antrean yang dapat diunduh', function () {

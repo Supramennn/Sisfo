@@ -46,6 +46,13 @@ class AccountPeriodManager extends Component
     /** @var array{jumlah_jurnal: int, total_debit: string, penjualan_menunggu_stok: int, transfer_belum_selesai: int}|null */
     public ?array $dampakTutup = null;
 
+    public ?int $dialogBukaId = null;
+
+    /** @var array{jumlah_jurnal: int, total_debit: string, penjualan_menunggu_stok: int, transfer_belum_selesai: int}|null */
+    public ?array $dampakBuka = null;
+
+    public string $alasanBuka = '';
+
     public function mount(): void
     {
         Gate::authorize('viewAny', Account::class);
@@ -137,17 +144,6 @@ class AccountPeriodManager extends Component
         }
     }
 
-    public function ubahStatusPeriode(int $id, AccountingService $service): void
-    {
-        $period = Period::query()->findOrFail($id);
-        Gate::authorize('update', $period);
-
-        $tujuan = $period->status === PeriodeStatus::BUKA ? PeriodeStatus::TUTUP : PeriodeStatus::BUKA;
-        $service->ubahStatusPeriode($period, $tujuan);
-        $this->resetDialogTutup();
-        session()->flash('status', $tujuan === PeriodeStatus::TUTUP ? 'Periode ditutup.' : 'Periode dibuka kembali.');
-    }
-
     public function bukaDialogTutup(int $id, AccountingService $service): void
     {
         $period = Period::query()->findOrFail($id);
@@ -159,6 +155,43 @@ class AccountPeriodManager extends Component
 
         $this->dialogTutupId = $period->id_periode;
         $this->dampakTutup = $service->dampakTutupPeriode($period);
+    }
+
+    public function bukaDialogBuka(int $id, AccountingService $service): void
+    {
+        $period = Period::query()->findOrFail($id);
+        Gate::authorize('update', $period);
+
+        if ($period->status !== PeriodeStatus::TUTUP) {
+            return;
+        }
+
+        $this->dialogBukaId = $period->id_periode;
+        $this->dampakBuka = $service->dampakTutupPeriode($period);
+        $this->alasanBuka = '';
+        $this->resetErrorBag('alasanBuka');
+    }
+
+    public function bukaKembaliPeriode(int $id, AccountingService $service): void
+    {
+        $period = Period::query()->findOrFail($id);
+        Gate::authorize('update', $period);
+
+        $this->validate([
+            'alasanBuka' => ['required', 'string', 'min:10', 'max:255'],
+        ], [
+            'alasanBuka.required' => 'Alasan pembukaan kembali periode wajib diisi.',
+            'alasanBuka.min' => 'Alasan pembukaan kembali minimal 10 karakter.',
+            'alasanBuka.max' => 'Alasan pembukaan kembali maksimal 255 karakter.',
+        ]);
+
+        try {
+            $service->ubahStatusPeriode($period, PeriodeStatus::BUKA, $this->alasanBuka);
+            $this->resetDialogBuka();
+            session()->flash('status', 'Periode dibuka kembali.');
+        } catch (DomainException $e) {
+            $this->addError('periode', $e->getMessage());
+        }
     }
 
     public function tutupPeriode(int $id, AccountingService $service): void
@@ -180,10 +213,22 @@ class AccountPeriodManager extends Component
         $this->resetDialogTutup();
     }
 
+    public function batalBuka(): void
+    {
+        $this->resetDialogBuka();
+    }
+
     private function resetDialogTutup(): void
     {
         $this->reset(['dialogTutupId', 'dampakTutup']);
         $this->resetValidation('periode');
+    }
+
+    private function resetDialogBuka(): void
+    {
+        $this->reset(['dialogBukaId', 'dampakBuka', 'alasanBuka']);
+        $this->resetValidation('periode');
+        $this->resetValidation('alasanBuka');
     }
 
     private function resetAkunForm(): void

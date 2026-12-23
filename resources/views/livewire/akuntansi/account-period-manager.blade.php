@@ -175,8 +175,7 @@
                                             <button type="button" wire:click="bukaDialogTutup({{ $period->id_periode }})"
                                                     class="btn-danger px-3">Tutup Periode</button>
                                         @else
-                                            <button type="button" wire:click="ubahStatusPeriode({{ $period->id_periode }})"
-                                                    wire:confirm="Buka kembali periode {{ Format::bulan($period->bulan) }} {{ $period->tahun }}?"
+                                            <button type="button" wire:click="bukaDialogBuka({{ $period->id_periode }})"
                                                     class="btn-secondary px-3">Buka Kembali</button>
                                         @endif
                                     @else
@@ -221,6 +220,47 @@
                         <span wire:loading wire:target="tutupPeriode">Memproses...</span>
                     </button>
                     <button type="button" wire:click="batalTutup" class="btn-secondary">Batal</button>
+                </div>
+            </div>
+        @endif
+
+        @if($dialogBukaId && $dampakBuka)
+            <div class="card space-y-4 border-warning" role="dialog" aria-modal="true" aria-labelledby="judul-dialog-buka">
+                <div>
+                    <h2 id="judul-dialog-buka" class="h2">Buka Kembali Periode</h2>
+                    <p class="text-sm text-muted mt-1">Setelah dibuka, transaksi dan jurnal bertanggal periode ini dapat dicatat lagi. Tuliskan alasan pembukaan kembali untuk jejak audit.</p>
+                </div>
+                <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Jumlah jurnal</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ $dampakBuka['jumlah_jurnal'] }}</dd>
+                    </div>
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Total debit jurnal</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ Format::rupiah($dampakBuka['total_debit']) }}</dd>
+                    </div>
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Penjualan menunggu stok</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ $dampakBuka['penjualan_menunggu_stok'] }}</dd>
+                    </div>
+                    <div class="rounded-md border border-border p-3">
+                        <dt class="text-muted">Transfer belum selesai</dt>
+                        <dd class="font-semibold text-ink tabular-nums">{{ $dampakBuka['transfer_belum_selesai'] }}</dd>
+                    </div>
+                </dl>
+                <div>
+                    <label for="alasan-buka" class="label">Alasan pembukaan kembali</label>
+                    <textarea id="alasan-buka" wire:model="alasanBuka" class="input" rows="3" maxlength="255" required></textarea>
+                    <p class="help">Minimal 10 karakter. Alasan disimpan di audit log.</p>
+                    @error('alasanBuka') <p class="error" role="alert">{{ $message }}</p> @enderror
+                </div>
+                @error('periode') <p class="error" role="alert">{{ $message }}</p> @enderror
+                <div class="flex flex-wrap gap-3">
+                    <button type="button" wire:click="bukaKembaliPeriode({{ $dialogBukaId }})" class="btn-primary" wire:loading.attr="disabled" wire:target="bukaKembaliPeriode">
+                        <span wire:loading.remove wire:target="bukaKembaliPeriode">Buka Kembali Sekarang</span>
+                        <span wire:loading wire:target="bukaKembaliPeriode">Memproses...</span>
+                    </button>
+                    <button type="button" wire:click="batalBuka" class="btn-secondary">Batal</button>
                 </div>
             </div>
         @endif

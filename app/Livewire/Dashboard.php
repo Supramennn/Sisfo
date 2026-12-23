@@ -13,9 +13,11 @@ use App\Models\StockBalance;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\AccountingService;
 use App\Services\InventoryService;
 use App\Services\LaporanEksporService;
 use App\Services\ReportService;
+use App\Services\SalesService;
 use App\Support\Kedaluwarsa;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
@@ -112,11 +114,26 @@ class Dashboard extends Component
 
             if ($period) {
                 $laporan = app(ReportService::class)->labaRugi($period);
+                $sales = app(SalesService::class);
+                $hutang = app(AccountingService::class)->daftarHutang();
+                $batasJatuhTempo = now()->addDays(7)->toDateString();
+                $hutangJatuhTempo = '0.00';
+
+                foreach ($hutang as $baris) {
+                    if ($baris['jatuh_tempo'] <= $batasJatuhTempo) {
+                        $hutangJatuhTempo = bcadd($hutangJatuhTempo, $baris['sisa'], 2);
+                    }
+                }
+
                 $ringkasanAkuntansi = [
                     'label' => $laporan['label'],
                     'total_pendapatan' => $laporan['total_pendapatan'],
                     'total_beban' => $laporan['total_beban'],
                     'laba' => $laporan['laba'],
+                    'penjualan' => $sales->totalPenjualanPeriode($period->bulan, $period->tahun),
+                    'hpp' => $sales->hppPeriode($period->bulan, $period->tahun),
+                    'nilai_persediaan' => app(InventoryService::class)->nilaiPersediaan(),
+                    'hutang_jatuh_tempo' => $hutangJatuhTempo,
                 ];
             }
         }

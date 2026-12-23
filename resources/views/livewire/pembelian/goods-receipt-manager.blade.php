@@ -36,7 +36,7 @@
                                 <svg class="h-5 w-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                     <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
                                 </svg>
-                                <p>Suhu terima {{ Format::qty($suhu_terima) }} °C melebihi batas {{ Format::qty((string) config('senju.suhu_terima_maks_c')) }} °C. Periksa kondisi bahan sebelum menyimpan.</p>
+                                <p>Suhu terima {{ Format::qty($suhu_terima) }} °C melebihi batas {{ Format::qty((string) config('senju.suhu_terima_maks_c')) }} °C. Penerimaan tidak dapat disimpan.</p>
                             </div>
                         @endif
                         @if($qtyMelebihi)
@@ -86,7 +86,7 @@
                     <div>
                         <label for="gr-suhu" class="label">Suhu terima (°C)</label>
                         <input id="gr-suhu" type="text" inputmode="decimal" wire:model.blur="suhu_terima" class="input" required>
-                        <p class="help">Batas {{ Format::qty((string) config('senju.suhu_terima_maks_c')) }} °C. Suhu di atas batas ditandai, tetap tercatat.</p>
+                        <p class="help">Batas {{ Format::qty((string) config('senju.suhu_terima_maks_c')) }} °C. Suhu di atas batas ditolak.</p>
                         @error('suhu_terima') <p class="error">{{ $message }}</p> @enderror
                     </div>
                 </div>

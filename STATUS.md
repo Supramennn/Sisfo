@@ -115,13 +115,22 @@ Terakhir diperbarui: 22 Desember 2026
 - `README.md` diperbarui dengan deskripsi proyek, fitur M1–M7, stack, cara menjalankan, test, dan struktur singkat.
 - Menu Laporan di sidebar sesuai izin peran.
 
+### Pasca-M7: perbaikan prioritas tinggi tanpa perubahan skema
+
+- Dashboard menampilkan KPI penjualan periode, HPP periode, nilai persediaan, dan hutang jatuh tempo 7 hari untuk peran yang boleh melihat laporan. Peran lain tidak melihat KPI keuangan.
+- `ReceivingService` menolak suhu terima di atas `senju.suhu_terima_maks_c` di server. Banner dan teks bantuan di layar penerimaan disesuaikan menjadi penolakan.
+- Buka kembali periode memakai dialog dampak, wajib alasan minimal 10 karakter, dan alasannya tercatat di `audit_logs`.
+- Script backup `scripts/backup-database.sh` dan runbook `docs/backup-restore.md` ditambahkan.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 133 passed, 1191 assertions.
+- `php artisan test --compact`: 135 passed, 1220 assertions.
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
+  - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`.
 - `./vendor/bin/pint --test`: passed.
 - `npm run build`: sukses.
 - Seeder diuji idempoten lewat `SeederTest` (3 menu, 7 baris resep, 5 pengguna, 2 akun kas/bank).
+- Verifikasi ulang 22 Desember 2026: seluruh test, Pint, dan build hijau. Bila `vendor` belum memuat `maatwebsite/excel`, jalankan `composer install` (paket ada di `composer.json` dan `composer.lock`).
 
 ## Cara menjalankan
 
@@ -150,7 +159,11 @@ php artisan test
 - Laporan HPP per menu memakai HPP aktual tersimpan di `sale_items` dari alokasi FEFO, sehingga totalnya sama dengan `SalesService::hppPeriode` dan beban HPP di jurnal.
 - Ekspor laporan tidak menambah tabel baru: metadata notifikasi disimpan di cache dan berkas disimpan di disk lokal. Worker queue (`php artisan queue:work`) diperlukan untuk memproses ekspor pada konfigurasi non-sync.
 - Paket `barryvdh/laravel-dompdf` dan `maatwebsite/excel` ditambahkan sesuai stack proposal untuk ekspor PDF/Excel.
+- Suhu terima di atas `senju.suhu_terima_maks_c` ditolak di server, bukan hanya diberi banner, untuk menjaga keamanan pangan.
+- Pembukaan kembali periode wajib alasan dan tercatat di `audit_logs`; belum ada pembatasan berjenjang atau persetujuan ganda.
+- Backup database memakai script `scripts/backup-database.sh` dan prosedur di `docs/backup-restore.md`; cron dan penyimpanan offsite tetap disiapkan saat deployment.
 
 ## Langkah berikutnya
 
 1. Modul M1–M7 selesai. Tidak ada modul berikutnya dalam ruang lingkup `PRD.md`.
+2. Prioritas tinggi tanpa skema dari `SARAN_PENGEMBANGAN.md` sudah dikerjakan. Sisa saran yang membutuhkan keputusan klien atau perubahan skema belum dikerjakan.

@@ -99,16 +99,22 @@ it('membuat periode unik dan mengubah status buka tutup', function () {
 
     Livewire::actingAs($manajer)
         ->test(AccountPeriodManager::class)
-        ->call('ubahStatusPeriode', $period->id_periode);
+        ->call('tutupPeriode', $period->id_periode);
 
     expect($period->fresh()->status)->toBe(PeriodeStatus::TUTUP);
 
     Livewire::actingAs($manajer)
         ->test(AccountPeriodManager::class)
-        ->call('ubahStatusPeriode', $period->id_periode);
+        ->call('bukaDialogBuka', $period->id_periode)
+        ->set('alasanBuka', 'Koreksi laporan periode uji')
+        ->call('bukaKembaliPeriode', $period->id_periode)
+        ->assertHasNoErrors();
 
     expect($period->fresh()->status)->toBe(PeriodeStatus::BUKA);
-    expect(AuditLog::query()->where('tabel', 'periods')->count())->toBe(3);
+    expect(AuditLog::query()
+        ->where('tabel', 'periods')
+        ->get()
+        ->contains(fn (AuditLog $log) => ($log->nilai_baru['alasan'] ?? null) === 'Koreksi laporan periode uji'))->toBeTrue();
 });
 
 it('menolak Finance mengubah akun atau periode', function () {
@@ -156,7 +162,15 @@ it('menampilkan dialog dampak tutup periode sebelum menutup periode', function (
 
     Livewire::actingAs($manajer)
         ->test(AccountPeriodManager::class)
-        ->call('ubahStatusPeriode', $period->id_periode);
+        ->call('bukaDialogBuka', $period->id_periode)
+        ->assertSet('dialogBukaId', $period->id_periode)
+        ->assertSee('Buka Kembali Periode')
+        ->assertSee('Rp250.000')
+        ->call('bukaKembaliPeriode', $period->id_periode)
+        ->assertHasErrors('alasanBuka')
+        ->set('alasanBuka', 'Koreksi periode setelah verifikasi')
+        ->call('bukaKembaliPeriode', $period->id_periode)
+        ->assertHasNoErrors();
 
     expect($period->fresh()->status)->toBe(PeriodeStatus::BUKA);
 });
