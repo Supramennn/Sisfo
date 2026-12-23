@@ -146,9 +146,15 @@ Terakhir diperbarui: 23 Desember 2026
 - Sidebar mengikuti keputusan 3.B: Purchasing hanya menampilkan Supplier, Purchase Order, Purchase List, PO Analysis, PO Posting, Report PO, Report Purchase Aging; Inventory hanya menampilkan Warehouse, Measurement, Inventory, Stock Opname, Stock Opname Posting, Stock Opname List. Route dan fitur lama tetap tersedia untuk peran lain.
 - Test baru: `PurchaseListTest` dan `InventoryFeatureTest`; `RbacTest` disesuaikan untuk menu baru dan batas akses laporan keuangan.
 
+### Skema legacy Sisfokom (23 Desember 2026)
+
+- Dokumentasi skema database legacy `sisfo_bams` (SQL Server 2000) ditulis di `docs/legacy-sisfokom-schema.md`: 27 tabel aplikasi, daftar kolom, jumlah baris, rencana pemetaan ke tabel baru, dan alur migrasi.
+- Migrasi `2026_12_23_000002_create_legacy_sisfokom_tables.php` menambahkan tabel cermin legacy (`ms_*`, `trx_*`, `tbl_master_gl`, `temp_master_gl`) dengan nama/kolom sama seperti database lama sebagai area staging migrasi. Tabel baru dan fitur yang sudah dikembangkan tidak diubah.
+- Test `LegacySchemaTest` memastikan 27 tabel legacy terbentuk, kolom kunci tersedia, dan tabel baru tetap utuh.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 144 passed, 1345 assertions (termasuk `PurchaseListTest` dan `InventoryFeatureTest`).
+- `php artisan test --compact`: 145 passed, 1389 assertions (termasuk `PurchaseListTest`, `InventoryFeatureTest`, dan `LegacySchemaTest`).
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.

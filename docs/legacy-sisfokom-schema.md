@@ -1,0 +1,96 @@
+# Skema Database Legacy Sisfokom (`sisfo_bams`)
+
+Dokumen acuan migrasi data dari aplikasi lama **Sisfo bam.exe** ke aplikasi Laravel SENJU Omakase.
+
+## Aplikasi dan koneksi lama
+
+- Lokasi aplikasi: `C:\Program Files (x86)\Sisfokom\Sisfo bam.exe` (Delphi/Borland BDE).
+- Alias BDE di dalam aplikasi: `dbsisfo_bam`.
+- DSN ODBC: `dbsisfo_bam` mengarah ke SQL Server `192.168.18.12`, database `sisfo_bams` (SQL Server 2000, versi 8.00.2039).
+- Database lain di server yang sama: `sisfo` (DSN `dbsisfo`, dipakai `Sisfokom.exe`).
+- Kredensial `sa` tersimpan sebagai teks biasa di DataModule exe. Untuk migrasi, pindahkan kredensial ke `.env`/secret, jangan di-commit.
+- SQL Server legacy tidak memiliki foreign key eksplisit; relasi hanya lewat kode (`kd_brg`, `kd_sup`, `kd_gudang`, `kd_coa`, `kd_pembelian`, `kd_penjualan`).
+
+## Tabel legacy di proyek baru
+
+Migrasi `database/migrations/2026_12_23_000002_create_legacy_sisfokom_tables.php` membuat cermin 27 tabel aplikasi legacy di database proyek dengan nama tabel dan kolom yang sama persis, tanpa mengubah tabel baru yang sudah ada. Tabel sistem `dtproperties` tidak dibuat karena hanya tabel diagram SQL Server.
+
+Tujuan tabel cermin ini adalah area pendaratan (staging) data mentah dari `sisfo_bams`, sebelum dipetakan dan divalidasi ke tabel baru (`items`, `suppliers`, `warehouses`, `accounts`, `sales`, `journals`, dan seterusnya).
+
+Ringkasan tabel (jumlah baris di database legacy saat dicek 23 Desember 2026):
+
+### Master data
+
+| Tabel | Baris | Kolom |
+|---|---:|---|
+| `ms_barang` | 3.843 | `kd_brg` varchar(100), `nm_brg1` varchar(100), `nm_brg2` varchar(100), `tipe_brg` varchar(20), `group_brg` varchar(20), `stock_min` float, `h_jual` float, `stat` bit |
+| `ms_satuan` | 64 | `kd_satuan` varchar(20), `nm_satuan` varchar(20), `stat` bit |
+| `ms_supplier` | 234 | `kd_sup` varchar(50), `nm_sup` varchar(50), `contact_person` varchar(50), `add_sup` varchar(100), `telp_sup` varchar(50), `fax_sup` varchar(50), `email_sup` varchar(50), `ket` varchar(100), `stat` bit |
+| `ms_customer` | 0 | `kd_cus` varchar(20), `nm_cus` varchar(50), `contact_cus` varchar(50), `add_cus` varchar(99), `telp_cus` varchar(50), `fax_cus` varchar(50), `email_cus` varchar(50), `kd_sales` varchar(20), `ket` varchar(100), `stat` bit |
+| `ms_gudang` | 7 | `kd_gudang` varchar(20), `nm_gudang` varchar(50), `alamat_gudang` varchar(50), `simbol` text, `stat` bit, `kd_coa_inventory` varchar(20), `kd_coa_sales` varchar(20), `kd_coa_cogs` varchar(20) |
+| `ms_kas_bank` | 16 | `kd_kas_bank` varchar(20), `nm_kas_bank` varchar(50), `tipe_kas_bank` smallint, `kd_coa` varchar(20), `open_balance` float, `open_date` datetime, `stat` bit |
+| `ms_coa` | 159 | `kd_coa` varchar(20), `golongan` varchar(50), `nm_coa` varchar(100), `open_balance` float, `open_date` datetime, `detail` bit, `stat` bit |
+| `ms_biaya` | 0 | `kd_biaya` varchar(20), `nm_biaya` varchar(50), `coa_num` varchar(20), `ket` varchar(100), `stat` bit |
+| `ms_hutang` | 25.728 | `kd_ap` varchar(20), `tgl_trx` datetime, `kd_sup` varchar(50), `kd_pembelian` varchar(20), `nilai` float, `bayar` float, `diskon` float, `stat` bit, `pos_stat` bit |
+| `ms_piutang` | 57.020 | `kd_ar` varchar(20), `tgl_trx` datetime, `kd_cus` varchar(50), `kd_shift` varchar(20), `kd_table` varchar(20), `kd_penjualan` varchar(20), `nilai` float, `bayar` float, `diskon` float, `stat` bit, `pos_stat` bit |
+| `ms_setting` | 1 | `nomor` int, akun COA (`acc_ar`, `acc_so_foc`, `acc_so_diskon`, `acc_so_service_charge`, `acc_so_ppn`, `acc_ap`, `acc_ap_koreksi`, `acc_ar_diskonrate`, `acc_ar_otherincome`, `acc_ar_koreksi`, `acc_ar_deposit`, `acc_profit_lost`, `acc_returnearning`, `acc_so_tip`) varchar(20), nama pengguna per peran (`inventory1`, `purchasing1`, `sales1`, `finance1`, `accounting1`) varchar(50) |
+
+### Transaksi
+
+| Tabel | Baris | Kolom |
+|---|---:|---|
+| `trx_pembelian_h` | 30.685 | `kd_pembelian` varchar(20), `tgl_trx` datetime, `kd_sup` varchar(50), `no_po` varchar(50), `subtotal`, `diskon_persen`, `diskon_nilai`, `total`, `ppn_persen`, `ppn_nilai`, `grand_total` float, `stat` smallint, `pos_status` bit |
+| `trx_pembelian_det` | 84.437 | `kd_pembelian` varchar(20), `no_urut` int, `kd_brg` varchar(100), `qty_beli` float, `kd_satuan` varchar(20), `kd_gudang` varchar(50), `harga_beli` float, `total` float |
+| `trx_penjualan_h` | 57.332 | `kd_penjualan` varchar(20), `tgl_trx` datetime, `kd_kasir`, `kd_cus`, `kd_shift`, `slsgroup`, `kd_sales`, `kd_table`, `kd_bank` varchar(50), `service_charge`, `ppn`, `total`, `grand_total`, `total_diskon`, `total_diskon_item`, `total_foc`, `tip` float, `stat` smallint, `pos_status` bit |
+| `trx_penjualan_det` | 837.313 | `kd_penjualan` varchar(20), `no_urut` int, `kd_brg` varchar(20), `nm_brg` varchar(50), `kd_gudang` varchar(20), `qty_jual`, `harga_jual`, `diskon`, `total` float |
+| `trx_opname_h` | 113 | `kd_opname` varchar(20), `kd_opname_awal` varchar(20), `tgl_trx` datetime, `tgl_trx_awal` datetime, `ket` varchar(100), `total_awal`, `total_beli`, `total_opname`, `total_jual` float, `pos_status` bit |
+| `trx_opname_det` | 41.474 | `kd_opname` varchar(20), `no_urut` int, `kd_brg` varchar(100), `kd_satuan` varchar(20), `kd_gudang` varchar(50), `qty_awal`, `qty_beli`, `qty_sisa`, `qty_jual` float |
+| `trx_jv_h` | 111.747 | `kd_jv` varchar(50), `tgl_trx` datetime, `kd_doc` varchar(50), `ket` varchar(99), `total`, `debet`, `kredit` float, `pos_status` bit |
+| `trx_jv_det` | 426.386 | `kd_jv` varchar(50), `nomor` int, `kd_coa` varchar(20), `nm_coa` varchar(100), `debet`, `kredit` float |
+| `trx_biaya` | 3.546 | `kd_biaya` varchar(20), `tgl_trx` datetime, `kd_sup` varchar(50), `kd_pembelian` varchar(20), `nilai`, `bayar`, `diskon` float, `stat` bit, `pos_stat` bit |
+| `trx_deposit` | 56 | `kd_deposit` varchar(20), `kd_pelunasan_piutang` varchar(20), `no_urut` int, `kd_cus` varchar(50), `deposit_in` float, `kd_penjualan` varchar(50), `remark` varchar(100) |
+| `trx_pelunasan_hutang_h` | 4.610 | `kd_pelunasan_hutang` varchar(20), `tgl_pelunasan` datetime, `kas_bank` smallint, `kd_kas_bank` varchar(20), `media_bank` smallint, `media_no` varchar(50), `total_hutang`, `total_bayar`, `total_diskon`, `total_sisa` float, `pos_status` bit |
+| `trx_pelunasan_hutang_det` | 24.699 | `kd_pelunasan_hutang` varchar(20), `kd_pembelian` varchar(20), `kd_sup` varchar(50), `amount`, `bayar`, `diskon`, `sisa` float |
+| `trx_pelunasan_piutang_h` | 15.704 | `kd_pelunasan_piutang` varchar(20), `tgl_pelunasan` datetime, `kas_bank` smallint, `kd_kas_bank` varchar(20), `media_bank` smallint, `media_no` varchar(50), `total_piutang`, `total_bayar`, `total_diskon`, `total_deposit`, `disc_rate`, `other_income`, `total_after_disc_rate` float, `pos_status` bit |
+| `trx_pelunasan_piutang_det` | 56.799 | `kd_pelunasan_piutang` varchar(20), `no_urut` int, `kd_penjualan` varchar(20), `kd_cus` varchar(50), `amount`, `bayar`, `diskon`, `deposit` float |
+
+### Saldo akuntansi
+
+| Tabel | Baris | Kolom |
+|---|---:|---|
+| `tbl_master_gl` | 1.579 | `kd_coa` varchar(50), `tahun` int, `nm_coa` varchar(100), `golongan` varchar(50), `detail` bit, `open_balance` float, `saldo01`–`saldo13` float |
+| `temp_master_gl` | 95 | `nomor` int, `kd_coa` varchar(20), `nm_coa` varchar(100), `golongan` varchar(50), `detail` bit, `data_bulanan`, `data_bulanan_prev`, `data_tahunan` float |
+
+## Rencana pemetaan ke tabel baru
+
+| Legacy | Tabel baru | Catatan pemetaan |
+|---|---|---|
+| `ms_barang` | `items` | `kode` ← `kd_brg`, `nama` ← `nm_brg1`, `kategori` ← `tipe_brg`/`group_brg`, `stok_min` ← `stock_min`, `aktif` ← `stat`. `satuan_beli`/`satuan_pakai`/`konversi`/`shelf_life_hari` perlu nilai awal; `harga_beli_terakhir` dari `trx_pembelian_det.harga_beli` terbaru. |
+| `ms_satuan` | `measurements` | `kode` ← `kd_satuan`, `nama` ← `nm_satuan`, `simbol` ← `kd_satuan`; tautkan `items.id_satuan_beli`/`id_satuan_pakai`. |
+| `ms_supplier` | `suppliers` | `nama` ← `nm_sup`, `kontak` gabungan kontak/telepon/email, `alamat` ← `add_sup`, `termin_hari` default 0. Kode legacy disimpan untuk pemetaan relasi transaksi. |
+| `ms_gudang` | `warehouses` | `nama` ← `nm_gudang`, `tipe` perlu pemetaan (misal chiller/freezer/dry). |
+| `ms_coa` + `tbl_master_gl` | `accounts` (`accounts.kode` ← `kd_coa`, `nama` ← `nm_coa`, `tipe`/`saldo_normal` dari `golongan`) | `temp_master_gl` hanya untuk laporan saldo lama. |
+| `ms_kas_bank` | `cashbank_accounts` | `nama` ← `nm_kas_bank`, akun lewat `kd_coa`; `tipe` dari `tipe_kas_bank`. |
+| `ms_setting` | `journal_mappings` | Petakan akun default lama ke event jurnal baru; kolom nama user lama tidak dipakai untuk autentikasi baru. |
+| `trx_pembelian_h`/`_det` | `purchase_orders`/`po_items` + `goods_receipts`/`gr_items`/`batches` | Belum ada batch/tanggal kedaluwarsa di legacy. Perlu keputusan bisnis: transaksi historis dijadikan batch opening stock dengan kedaluwarsa default, atau hanya rekap. `no_po` legacy menjadi `purchase_orders.no_po`. |
+| `trx_penjualan_h`/`_det` | `sales`/`sale_items` | `sale_items` butuh `id_menu`, sedangkan detail legacy hanya `kd_brg`/`nm_brg`. Perlu pemetaan item ke menu atau pembuatan menu historis. |
+| `trx_jv_h`/`_det` | `journals`/`journal_lines` | `tgl` ← `tgl_trx`, butuh `id_periode` (buat periode sesuai bulan/tahun) dan `id_user` default. |
+| `trx_opname_h`/`_det` | `opnames`/`opname_items` | `qty_sistem`/`qty_fisik`/`selisih` diturunkan dari `qty_awal`/`qty_beli`/`qty_sisa`/`qty_jual`; perlu id_user default. |
+| `ms_hutang`, `trx_pelunasan_hutang_*`, `trx_biaya` | `payments` + status bayar `goods_receipts` | Pembayaran dipetakan ke `goods_receipts` hasil migrasi pembelian. |
+| `ms_piutang`, `trx_pelunasan_piutang_*`, `trx_deposit`, `ms_customer` | Belum ada padanan di skema baru | Simpan sebagai arsip di tabel legacy sampai modul piutang/customer disetujui. |
+| `ms_biaya` | Belum ada padanan langsung | Bisa dipetakan ke `accounts` beban / `journal_mappings` biaya nanti. |
+
+## Alur migrasi yang disarankan
+
+1. Salin data dari SQL Server `sisfo_bams` ke tabel cermin di database proyek (bisa lewat `bcp`, SSIS, atau command import bertahap). Validasi jumlah baris per tabel.
+2. Konversi tipe `float` legacy ke `decimal` di sisi PHP memakai bcmath (jangan langsung casting float untuk nilai uang).
+3. Import master data lebih dulu: `measurements`, `warehouses`, `suppliers`, `accounts`, `cashbank_accounts`, `items`, lalu simpan tabel pemetaan kode lama ke id baru.
+4. Import transaksi setelah keputusan batch/tanggal kedaluwarsa, menu historis, dan periode akuntansi ditetapkan.
+5. Untuk data yang belum punya padanan (customer, piutang, biaya), biarkan di tabel legacy sebagai arsip.
+
+## Catatan risiko
+
+- Legacy menyimpan uang dan qty sebagai `float`; pembulatan bisa berbeda dengan skema baru `DECIMAL`.
+- Tidak ada batch, tanggal kedaluwarsa, FEFO, transfer, waste, PO header/detail terpisah di legacy.
+- Tidak ada tabel user/role di `sisfo_bams`; autentikasi baru tetap memakai tabel `users` dan Spatie permission.
+- Password `sa` legacy ada di dalam exe; segera ganti/rotasi dan gunakan akun read-only khusus migrasi.
