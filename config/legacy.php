@@ -51,6 +51,29 @@ return [
     ],
     'cashbank_tipe_default' => 'KAS',
 
+    // Impor transaksi: pengguna default, periode, ukuran batch, dan toleransi pembulatan jurnal.
+    'import_user_id' => (int) env('LEGACY_IMPORT_USER_ID', 1),
+    'periode_awal' => env('LEGACY_PERIODE_AWAL', '2016-01'),
+    'periode_akhir' => env('LEGACY_PERIODE_AKHIR', '2026-12'),
+    'impor_batch_size' => (int) env('LEGACY_IMPOR_BATCH_SIZE', 200),
+    'jurnal_toleransi_pembulatan' => env('LEGACY_JURNAL_TOLERANSI_PEMBULATAN', '0.01'),
+    'jurnal_ref_tipe' => env('LEGACY_JURNAL_REF_TIPE', 'MIGRASI_LEGACY'),
+    'jurnal_prefix_otomatis' => ['JVA'],
+
+    // Pemetaan kd_bank legacy ke enum MetodeBayar. Nilai kosong dianggap tunai.
+    'penjualan_metode_bayar' => [
+        'qris_prefix' => ['QR'],
+        'tunai_contains' => ['CASH', 'TUNAI'],
+        'kosong' => 'TUNAI',
+        'default' => 'KARTU',
+    ],
+
+    // Batch saldo awal dari opname terakhir: kedaluwarsa N hari sejak tanggal impor.
+    'saldo_awal_kedaluwarsa_hari' => (int) env('LEGACY_SALDO_AWAL_KEDALUWARSA_HARI', 30),
+    'saldo_awal_supplier_nama' => env('LEGACY_SALDO_AWAL_SUPPLIER_NAMA', 'Saldo Awal Legacy'),
+    'saldo_awal_suhu_terima' => (string) env('LEGACY_SALDO_AWAL_SUHU_TERIMA', '0.00'),
+    'saldo_awal_ref_tipe' => env('LEGACY_SALDO_AWAL_REF_TIPE', 'SALDO_AWAL'),
+
     // Daftar tabel legacy yang boleh disinkronkan (whitelist).
     'tables' => [
         'ms_barang',

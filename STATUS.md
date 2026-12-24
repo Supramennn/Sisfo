@@ -161,9 +161,27 @@ Terakhir diperbarui: 24 Desember 2026
 - `tests/Feature/LegacyImportTest.php` menguji sinkronisasi CSV, whitelist tabel, impor master, pemetaan akun/gudang/kas, kode item panjang, harga beli terakhir, dan impor ulang tanpa duplikat.
 - Impor lokal di MySQL berhasil: 64 measurements (60 baru + 4 sudah ada), 7 gudang, 233 supplier (1 baris kosong dilewati), 158 akun COA, 16 kas/bank, dan 3.974 item legacy (total 3.981 item bersama 7 item demo); impor ulang hanya memperbarui baris yang dipetakan.
 
+### Impor transaksi legacy (24 Desember 2026)
+
+- `LegacyTransactionImportService` dan command `php artisan legacy:import-transaksi` mengimpor data sesuai pilihan 1A/2A/3A/4A: jurnal, header penjualan, dan saldo awal stok dari opname terakhir. Pembelian/pelunasan, detail penjualan, opname lama, piutang, customer, deposit, dan biaya tetap arsip.
+- Konfigurasi baru di `config/legacy.php`: pengguna impor (default 1), rentang periode 2016-01 s.d. 2026-12, ukuran batch, toleransi pembulatan 0,01, tipe referensi jurnal `MIGRASI_LEGACY`, prefix otomatis `JVA`, pemetaan metode bayar (`QR*` QRIS, `CASH`/`TUNAI` TUNAI, lainnya KARTU, kosong TUNAI), serta parameter saldo awal (supplier, suhu, ref_tipe, kedaluwarsa 30 hari).
+- Aturan impor penting:
+  - Jurnal: periode 2016-01 s.d. 2026-11 `TUTUP`, Desember 2026 `BUKA`; total nol dilewati dengan peta `SKIP_TOTAL_NOL`; baris negatif dinormalisasi ke sisi lawan; jurnal dengan total header negatif tetap dinormalisasi dari barisnya; selisih pembulatan sampai toleransi disesuaikan pada baris terbesar dan dicatat; jurnal tidak seimbang/periode tutup/akun belum terpetakan gagal dan dicatat.
+  - Penjualan: hanya header; `no_sale = kd_penjualan`, `status = SELESAI`, `pb1 = ppn`, `total = grand_total`, `subtotal = grand_total - ppn`; 927 total nol tetap diimpor dan dicatat; 1.058 tanpa `kd_bank` memakai default TUNAI dan dicatat.
+  - Saldo awal stok dari `OP/2026/11/00001`: `qty_sisa` legacy adalah nilai persediaan (rupiah), dikonversi memakai harga beli item (fallback riwayat pembelian non-nol; tanpa riwayat menjadi 1 unit dengan harga = nilai). Membuat supplier `Saldo Awal Legacy`, PO/GR per gudang, batch (kedaluwarsa 30 hari sejak impor), saldo, dan mutasi `SALDO_AWAL` dalam satu transaksi; gagal di tengah menggulung seluruh dokumen.
+- Hasil impor lokal: 132 periode (131 `TUTUP`, Des 2026 `BUKA`), 113.652 jurnal (438.379 baris; 0 gagal; seluruhnya seimbang), 57.757 penjualan (TUNAI 5.882, KARTU 49.907, QRIS 1.968), 1 supplier saldo awal, 5 PO, 5 GR, 322 batch, 322 saldo, 322 mutasi (`qty` 1.440,392; nilai 225.456.943,92), `legacy_id_maps` 176.798.
+- Anomali yang ditemukan dan dilaporkan command:
+  - 936 jurnal total nol dilewati; 3 di antaranya berisi baris non-nol saling meniadakan (`JVA/2026/01/00702`, `JVA/2026/03/00469`, `JVA/2026/11/00248`).
+  - `JVA/2016/12/00001` (31 Des 2016) total header -771.928.309 terdiri dari 5 baris debit negatif, 5 baris kredit negatif, dan 2 baris nol; setelah normalisasi tanda menjadi positif dan seimbang, berhasil diimpor. Total 54 baris negatif pada jurnal terimpor dinormalisasi, 243 baris nol dilewati, dan 1 penyesuaian pembulatan 0,01 pada `JV/2023/10/00122`.
+  - 1.058 penjualan tanpa `kd_bank` memakai default TUNAI; 927 penjualan bertotal nol tetap diimpor.
+  - 7 item berharga beli terakhir nol: OZE NO YUKIDOKE JUNMAI DAIGINJO YAMADANISHIKI 720 ML (SAKE) memakai fallback Rp558.000 (qty 2); 6 item WINE tanpa riwayat pembelian diasumsikan 1 unit dengan harga = nilai opname. Perlu ditinjau pemilik proyek.
+  - Selisih pembulatan konversi nilai ke qty: total nilai opname 225.455.661,00 menjadi nilai mutasi 225.456.943,92 (selisih 1.282,92); tidak dibuat jurnal saldo awal baru karena jurnal legacy sudah diimpor.
+- Test `tests/Feature/LegacyTransactionImportTest.php` (9 test) mencakup periode, jurnal seimbang/negatif/total negatif/pembulatan/total nol/idempoten, penolakan jurnal tidak seimbang/periode tutup/akun belum terpetakan, pemetaan penjualan, saldo awal beserta fallback harga dan anomali, rollback total dokumen saldo awal, pengguna impor tidak valid, dan penundaan saat periode opname tutup.
+- Dokumentasi skema dan hasil migrasi diperbarui di `docs/legacy-sisfokom-schema.md`.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 148 passed, 1443 assertions (termasuk `LegacyImportTest`).
+- `php artisan test --compact`: 157 passed, 1576 assertions (termasuk `LegacyImportTest` dan `LegacyTransactionImportTest`).
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.
