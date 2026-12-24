@@ -61,6 +61,24 @@ Ringkasan tabel (jumlah baris di database legacy saat dicek 23 Desember 2026):
 | `tbl_master_gl` | 1.579 | `kd_coa` varchar(50), `tahun` int, `nm_coa` varchar(100), `golongan` varchar(50), `detail` bit, `open_balance` float, `saldo01`–`saldo13` float |
 | `temp_master_gl` | 95 | `nomor` int, `kd_coa` varchar(20), `nm_coa` varchar(100), `golongan` varchar(50), `detail` bit, `data_bulanan`, `data_bulanan_prev`, `data_tahunan` float |
 
+## Ekspor dan impor data
+
+Karena ekstensi `sqlsrv`/`pdo_sqlsrv` tidak terpasang di PHP, data legacy diekspor dulu ke CSV lewat .NET SqlClient:
+
+1. Set environment variable `LEGACY_DB_HOST`, `LEGACY_DB_PORT`, `LEGACY_DB_DATABASE`, `LEGACY_DB_USERNAME`, `LEGACY_DB_PASSWORD` (jangan ditulis ke repo). Gunakan akun SQL Server read-only khusus migrasi.
+2. Jalankan `powershell -ExecutionPolicy Bypass -File scripts/legacy-export.ps1`. Hasil CSV masuk ke `storage/app/legacy-export` (diabaikan git), NULL ditulis sebagai `\N`, boolean `0`/`1`, tanggal `yyyy-MM-dd HH:mm:ss`.
+3. Muat CSV ke tabel cermin: `php artisan legacy:sync` atau `php artisan legacy:sync --tables=ms_satuan,ms_gudang,...`. Tabel di luar `config/legacy.php` ditolak dan isi tabel cermin diganti utuh per tabel dalam satu transaksi.
+4. Impor master ke tabel baru: `php artisan legacy:import-master` (urutannya measurements, warehouses, suppliers, accounts, cashbank_accounts, items).
+
+Catatan pemetaan yang ditemukan dari data asli:
+
+- `ms_barang.kd_brg` ternyata berisi nama barang (maksimal 81 karakter), bukan kode pendek, dan jumlahnya unik. Untuk `items.kode` (maksimal 30 karakter), nama dipakai apa adanya bila <= 30 karakter; bila lebih panjang menjadi 21 karakter awal + `-` + 8 karakter SHA-1 dari nama asli. Kode hasil migrasi selalu unik dan dicatat di `legacy_id_maps` bersama nama asli.
+- `stat` di legacy: `0`/false berarti aktif, `1`/true berarti nonaktif (contoh `SCOTTI RISOTTO RICE 1 KG` tidak punya pembelian). `NULL` dianggap aktif.
+- Satuan item dan `harga_beli_terakhir` diambil dari `trx_pembelian_det` terbaru yang terhubung ke `trx_pembelian_h` (urut `tgl_trx`, `kd_pembelian`, `no_urut`). Bila belum ada pembelian, satuan memakai `config('legacy.default_satuan')` (default `PCS`) dan harga 0.
+- Detail pembelian terbaru juga menentukan `id_satuan_beli`/`id_satuan_pakai`; `konversi`, `shelf_life_hari`, dan `kategori` memakai nilai default di `config/legacy.php` karena tidak ada di legacy.
+- `ms_setting`, `tbl_master_gl`, `temp_master_gl`, dan transaksi lain belum diimpor ke tabel baru; tetap tersedia di tabel cermin.
+- Semua pemetaan `legacy_table + legacy_key -> new_table + new_id` disimpan di `legacy_id_maps` sehingga impor ulang memperbarui baris yang sama, bukan membuat duplikat. Baris legacy tanpa nama valid (misalnya satu supplier kosong) dilewati dan dihitung.
+
 ## Rencana pemetaan ke tabel baru
 
 | Legacy | Tabel baru | Catatan pemetaan |

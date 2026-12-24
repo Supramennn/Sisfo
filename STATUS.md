@@ -1,6 +1,6 @@
 # Status Proyek SENJU Omakase
 
-Terakhir diperbarui: 23 Desember 2026
+Terakhir diperbarui: 24 Desember 2026
 
 ## Ringkasan modul
 
@@ -152,9 +152,18 @@ Terakhir diperbarui: 23 Desember 2026
 - Migrasi `2026_12_23_000002_create_legacy_sisfokom_tables.php` menambahkan tabel cermin legacy (`ms_*`, `trx_*`, `tbl_master_gl`, `temp_master_gl`) dengan nama/kolom sama seperti database lama sebagai area staging migrasi. Tabel baru dan fitur yang sudah dikembangkan tidak diubah.
 - Test `LegacySchemaTest` memastikan 27 tabel legacy terbentuk, kolom kunci tersedia, dan tabel baru tetap utuh.
 
+### Importer legacy dan migrasi master data (24 Desember 2026)
+
+- `scripts/legacy-export.ps1` mengekspor tabel SQL Server `sisfo_bams` ke CSV UTF-8 di `storage/app/legacy-export` (diabaikan git, NULL ditulis `\N`) memakai .NET SqlClient; kredensial hanya dari env `LEGACY_DB_*`.
+- `php artisan legacy:sync` memuat CSV ke tabel cermin dalam transaksi dan mengganti isi lama per tabel; nama tabel divalidasi terhadap whitelist `config/legacy.php`.
+- `php artisan legacy:import-master` memetakan master legacy ke `measurements`, `warehouses`, `suppliers`, `accounts`, `cashbank_accounts`, dan `items` dengan bcmath, transaksi tunggal, serta `legacy_id_maps` agar idempoten.
+- Aturan pemetaan: `ms_barang.kd_brg` adalah nama barang; kode item dibuat unik maksimal 30 karakter (nama pendek apa adanya, nama panjang 21 karakter + hash SHA-1). `stat` legacy `0`/false berarti aktif, `1`/true nonaktif. Harga dan satuan item diambil dari detail pembelian terbaru.
+- `tests/Feature/LegacyImportTest.php` menguji sinkronisasi CSV, whitelist tabel, impor master, pemetaan akun/gudang/kas, kode item panjang, harga beli terakhir, dan impor ulang tanpa duplikat.
+- Impor lokal di MySQL berhasil: 64 measurements (60 baru + 4 sudah ada), 7 gudang, 233 supplier (1 baris kosong dilewati), 158 akun COA, 16 kas/bank, dan 3.974 item legacy (total 3.981 item bersama 7 item demo); impor ulang hanya memperbarui baris yang dipetakan.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 145 passed, 1389 assertions (termasuk `PurchaseListTest`, `InventoryFeatureTest`, dan `LegacySchemaTest`).
+- `php artisan test --compact`: 148 passed, 1443 assertions (termasuk `LegacyImportTest`).
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.
