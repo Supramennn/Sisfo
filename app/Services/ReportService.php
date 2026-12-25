@@ -36,7 +36,8 @@ class ReportService
     public function labaRugi(Period $period): array
     {
         $rentang = $this->rentangPeriode($period);
-        $akun = $this->akumulasiAkun($rentang['awal'], $rentang['akhir']);
+        // Jurnal penutup dan baliknya tidak boleh mengubah laporan laba rugi periode.
+        $akun = $this->akumulasiAkun($rentang['awal'], $rentang['akhir'], true);
         $pendapatan = [];
         $beban = [];
         $totalPendapatan = '0.00';
@@ -474,7 +475,7 @@ class ReportService
     /**
      * @return array<int, array{id_akun: int, kode: string, nama: string, tipe: string, debit: string, kredit: string}>
      */
-    private function akumulasiAkun(?string $awal, ?string $akhir): array
+    private function akumulasiAkun(?string $awal, ?string $akhir, bool $tanpaPenutupan = false): array
     {
         $query = DB::table('journal_lines as jl')
             ->join('journals as j', 'j.id_jurnal', '=', 'jl.id_jurnal')
@@ -487,6 +488,12 @@ class ReportService
         }
         if ($akhir !== null) {
             $query->where('j.tgl', '<=', $akhir);
+        }
+        if ($tanpaPenutupan) {
+            $query->whereNotIn('j.ref_tipe', [
+                AccountingService::REF_TUTUP_PERIODE,
+                AccountingService::REF_BALIK_TUTUP_PERIODE,
+            ]);
         }
 
         $akun = [];

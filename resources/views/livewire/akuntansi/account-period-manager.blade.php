@@ -194,6 +194,7 @@
                 <div>
                     <h2 id="judul-dialog-tutup" class="h2">Dampak Tutup Periode</h2>
                     <p class="text-sm text-muted mt-1">Periksa dampak berikut sebelum menutup periode. Setelah ditutup, seluruh transaksi dan jurnal bertanggal periode ini ditolak.</p>
+                    <p class="text-sm text-muted mt-1">Saat ditutup, sistem membuat jurnal penutup otomatis untuk memindahkan saldo pendapatan dan beban ke Laba Ditahan.</p>
                 </div>
                 <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <div class="rounded-md border border-border p-3">
@@ -228,7 +229,7 @@
             <div class="card space-y-4 border-warning" role="dialog" aria-modal="true" aria-labelledby="judul-dialog-buka">
                 <div>
                     <h2 id="judul-dialog-buka" class="h2">Buka Kembali Periode</h2>
-                    <p class="text-sm text-muted mt-1">Setelah dibuka, transaksi dan jurnal bertanggal periode ini dapat dicatat lagi. Tuliskan alasan pembukaan kembali untuk jejak audit.</p>
+                    <p class="text-sm text-muted mt-1">Setelah dibuka, transaksi dan jurnal bertanggal periode ini dapat dicatat lagi. Sistem membuat jurnal balik penutup otomatis. Tuliskan alasan pembukaan kembali untuk jejak audit.</p>
                 </div>
                 <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <div class="rounded-md border border-border p-3">

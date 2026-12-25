@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\AkunTipe;
 use App\Models\Account;
 use App\Models\JournalMapping;
 use Illuminate\Database\Seeder;
@@ -67,7 +68,34 @@ class JournalMappingSeeder extends Seeder
                 ['1-1300', '1-1310'], ['1-1300', '1-1320'],
             ],
             'koreksi' => [['2-1100', '1-1300']],
-        ];
+        ] + self::petaPenutup();
+    }
+
+    /**
+     * Pemetaan jurnal penutup dan jurnal baliknya per akun laba rugi. Saldo
+     * pendapatan dan beban dipindahkan ke Laba Ditahan tanpa kode akun hardcode
+     * di service.
+     *
+     * @return array<string, array<int, array{0: string, 1: string}>>
+     */
+    private static function petaPenutup(): array
+    {
+        $labaDitahan = '3-2000';
+        $peta = [];
+
+        foreach (CoaSeeder::akun() as $akun) {
+            $kode = $akun['kode'];
+
+            if ($akun['tipe'] === AkunTipe::PENDAPATAN) {
+                $peta["tutup_periode_pendapatan:{$kode}"] = [[$kode, $labaDitahan]];
+                $peta["buka_periode_pendapatan:{$kode}"] = [[$labaDitahan, $kode]];
+            } elseif ($akun['tipe'] === AkunTipe::BEBAN) {
+                $peta["tutup_periode_beban:{$kode}"] = [[$labaDitahan, $kode]];
+                $peta["buka_periode_beban:{$kode}"] = [[$kode, $labaDitahan]];
+            }
+        }
+
+        return $peta;
     }
 
     public function run(): void

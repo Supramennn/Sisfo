@@ -188,7 +188,7 @@ class AccountPeriodManager extends Component
         try {
             $service->ubahStatusPeriode($period, PeriodeStatus::BUKA, $this->alasanBuka);
             $this->resetDialogBuka();
-            session()->flash('status', 'Periode dibuka kembali.');
+            session()->flash('status', 'Periode dibuka kembali. Jurnal balik penutup otomatis telah dicatat.');
         } catch (DomainException $e) {
             $this->addError('periode', $e->getMessage());
         }
@@ -202,7 +202,7 @@ class AccountPeriodManager extends Component
         try {
             $service->ubahStatusPeriode($period, PeriodeStatus::TUTUP);
             $this->resetDialogTutup();
-            session()->flash('status', 'Periode ditutup.');
+            session()->flash('status', 'Periode ditutup. Jurnal penutup otomatis telah dicatat ke Laba Ditahan.');
         } catch (DomainException $e) {
             $this->addError('periode', $e->getMessage());
         }

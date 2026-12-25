@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\AksiAudit;
+use App\Enums\AkunTipe;
+use App\Enums\Peran;
 use App\Enums\PeriodeStatus;
 use App\Enums\StatusBayar;
 use App\Enums\StatusPenerimaan;
@@ -28,12 +30,17 @@ use App\Support\NomorDokumen;
 use App\Support\Uang;
 use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class AccountingService
 {
+    public const REF_TUTUP_PERIODE = 'TUTUP_PERIODE';
+
+    public const REF_BALIK_TUTUP_PERIODE = 'BALIK_TUTUP_PERIODE';
+
     public function buatPeriode(int $bulan, int $tahun): Period
     {
         if ($bulan < 1 || $bulan > 12 || $tahun < 2000 || $tahun > 2100) {
@@ -51,43 +58,231 @@ class AccountingService
         ]));
     }
 
-    public function ubahStatusPeriode(Period $period, PeriodeStatus $status, ?string $alasan = null): Period
+    public function ubahStatusPeriode(Period $period, PeriodeStatus $status, ?string $alasan = null, ?User $pelaku = null): Period
     {
+        $pengguna = $this->pastikanManajer($pelaku ?? Auth::user());
+
         if ($period->status === $status) {
             return $period;
         }
 
         $alasan = $alasan !== null ? trim($alasan) : null;
-        $membukaKembali = $status === PeriodeStatus::BUKA && $period->status === PeriodeStatus::TUTUP;
 
-        if ($membukaKembali) {
-            if ($alasan === null || $alasan === '') {
-                throw new DomainException('Alasan pembukaan kembali periode wajib diisi.');
+        return DB::transaction(function () use ($period, $status, $alasan, $pengguna) {
+            $data = Period::query()->lockForUpdate()->findOrFail($period->id_periode);
+
+            if ($data->status === $status) {
+                return $data;
             }
 
-            if (mb_strlen($alasan) > 255) {
-                throw new InvalidArgumentException('Alasan pembukaan kembali periode maksimal 255 karakter.');
-            }
-        }
-
-        return DB::transaction(function () use ($period, $status, $alasan, $membukaKembali) {
-            $statusLama = $period->status;
-            $period->update(['status' => $status->value]);
+            $statusLama = $data->status;
+            $menutup = $statusLama === PeriodeStatus::BUKA && $status === PeriodeStatus::TUTUP;
+            $membukaKembali = $statusLama === PeriodeStatus::TUTUP && $status === PeriodeStatus::BUKA;
 
             if ($membukaKembali) {
+                if ($alasan === null || $alasan === '') {
+                    throw new DomainException('Alasan pembukaan kembali periode wajib diisi.');
+                }
+
+                if (mb_strlen($alasan) > 255) {
+                    throw new InvalidArgumentException('Alasan pembukaan kembali periode maksimal 255 karakter.');
+                }
+            }
+
+            if ($menutup) {
+                $this->catatJurnalPenutup($data, $pengguna);
+                $data->update(['status' => $status->value]);
+            } elseif ($membukaKembali) {
+                // Status dibuka lebih dulu agar jurnal balik dapat memakai periode ini.
+                $data->update(['status' => $status->value]);
+                $this->catatJurnalBalikPenutup($data, $pengguna, (string) $alasan);
+
                 AuditLog::create([
-                    'id_user' => Auth::id(),
+                    'id_user' => $pengguna->id_user,
                     'tabel' => 'periods',
-                    'id_record' => $period->getKey(),
+                    'id_record' => $data->getKey(),
                     'aksi' => AksiAudit::UPDATE->value,
                     'nilai_lama' => ['status' => $statusLama->value],
                     'nilai_baru' => ['status' => $status->value, 'alasan' => $alasan],
                     'waktu' => now(),
                 ]);
+            } else {
+                $data->update(['status' => $status->value]);
             }
 
-            return $period;
+            return $data;
         });
+    }
+
+    private function catatJurnalPenutup(Period $periode, User $pengguna): ?Journal
+    {
+        $baris = $this->barisPenutupPeriode($periode);
+
+        if ($baris === []) {
+            return null;
+        }
+
+        [, $akhir] = $this->rentangPeriode($periode);
+
+        return $this->catatJurnalOtomatis(new TransaksiTerposting(
+            self::REF_TUTUP_PERIODE,
+            (int) $periode->id_periode,
+            $akhir,
+            (int) $pengguna->id_user,
+            sprintf('Penutupan periode %s %d', Format::bulan($periode->bulan), $periode->tahun),
+            $baris,
+        ));
+    }
+
+    private function catatJurnalBalikPenutup(Period $periode, User $pengguna, string $alasan): void
+    {
+        $penutup = Journal::query()
+            ->where('ref_tipe', self::REF_TUTUP_PERIODE)
+            ->where('ref_id', $periode->id_periode)
+            ->whereNotExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('journals as balik')
+                    ->where('balik.ref_tipe', self::REF_BALIK_TUTUP_PERIODE)
+                    ->whereColumn('balik.ref_id', 'journals.id_jurnal');
+            })
+            ->with('lines')
+            ->orderBy('id_jurnal')
+            ->lockForUpdate()
+            ->get();
+
+        [, $akhir] = $this->rentangPeriode($periode);
+
+        foreach ($penutup as $jurnal) {
+            $baris = $this->barisBalikPenutup($jurnal);
+
+            if ($baris === []) {
+                continue;
+            }
+
+            $this->catatJurnalOtomatis(new TransaksiTerposting(
+                self::REF_BALIK_TUTUP_PERIODE,
+                (int) $jurnal->id_jurnal,
+                $akhir,
+                (int) $pengguna->id_user,
+                mb_substr(sprintf(
+                    'Pembukaan kembali periode %s %d: %s',
+                    Format::bulan($periode->bulan),
+                    $periode->tahun,
+                    $alasan,
+                ), 0, 255),
+                $baris,
+            ));
+        }
+    }
+
+    /**
+     * @return array<int, array{event: string, konteks: string, nominal: string}>
+     */
+    private function barisPenutupPeriode(Period $periode): array
+    {
+        [$awal, $akhir] = $this->rentangPeriode($periode);
+        $rows = DB::table('journal_lines as jl')
+            ->join('journals as j', 'j.id_jurnal', '=', 'jl.id_jurnal')
+            ->join('accounts as a', 'a.id_akun', '=', 'jl.id_akun')
+            ->whereBetween('j.tgl', [$awal, $akhir])
+            ->whereIn('a.tipe', [AkunTipe::PENDAPATAN->value, AkunTipe::BEBAN->value])
+            ->whereNotIn('j.ref_tipe', [self::REF_TUTUP_PERIODE, self::REF_BALIK_TUTUP_PERIODE])
+            ->select(['a.kode', 'a.tipe', 'jl.debit', 'jl.kredit'])
+            ->get();
+
+        $saldo = [];
+        foreach ($rows as $row) {
+            $kode = (string) $row->kode;
+            $tipe = (string) $row->tipe;
+            $saldo[$kode] ??= ['tipe' => $tipe, 'nilai' => '0.00'];
+
+            $delta = $tipe === AkunTipe::PENDAPATAN->value
+                ? bcsub((string) $row->kredit, (string) $row->debit, 2)
+                : bcsub((string) $row->debit, (string) $row->kredit, 2);
+
+            $saldo[$kode]['nilai'] = bcadd($saldo[$kode]['nilai'], $delta, 2);
+        }
+
+        $baris = [];
+        foreach ($saldo as $kode => $data) {
+            $nilai = $data['nilai'];
+            $banding = bccomp($nilai, '0', 2);
+
+            if ($banding === 0) {
+                continue;
+            }
+
+            $positif = $banding === 1;
+            $nominal = $positif ? $nilai : bcsub('0', $nilai, 2);
+
+            if ($data['tipe'] === AkunTipe::PENDAPATAN->value) {
+                $event = $positif ? 'tutup_periode_pendapatan' : 'buka_periode_pendapatan';
+            } else {
+                $event = $positif ? 'tutup_periode_beban' : 'buka_periode_beban';
+            }
+
+            $baris[] = ['event' => $event, 'konteks' => $kode, 'nominal' => $nominal];
+        }
+
+        return $baris;
+    }
+
+    /**
+     * @return array<int, array{event: string, konteks: string, nominal: string}>
+     */
+    private function barisBalikPenutup(Journal $jurnalPenutup): array
+    {
+        $akun = Account::query()
+            ->whereIn('id_akun', $jurnalPenutup->lines->pluck('id_akun')->unique()->all())
+            ->get()
+            ->keyBy('id_akun');
+
+        $baris = [];
+        foreach ($jurnalPenutup->lines as $line) {
+            $dataAkun = $akun->get((int) $line->id_akun);
+            if (! $dataAkun) {
+                throw new DomainException("Akun pada jurnal penutup {$jurnalPenutup->no_jurnal} tidak ditemukan.");
+            }
+
+            $debit = Uang::normalisasi((string) $line->debit, 2);
+            $kredit = Uang::normalisasi((string) $line->kredit, 2);
+
+            if ($dataAkun->tipe === AkunTipe::PENDAPATAN) {
+                if (bccomp($debit, '0', 2) === 1) {
+                    $baris[] = ['event' => 'buka_periode_pendapatan', 'konteks' => $dataAkun->kode, 'nominal' => $debit];
+                } elseif (bccomp($kredit, '0', 2) === 1) {
+                    $baris[] = ['event' => 'tutup_periode_pendapatan', 'konteks' => $dataAkun->kode, 'nominal' => $kredit];
+                }
+            } elseif ($dataAkun->tipe === AkunTipe::BEBAN) {
+                if (bccomp($kredit, '0', 2) === 1) {
+                    $baris[] = ['event' => 'buka_periode_beban', 'konteks' => $dataAkun->kode, 'nominal' => $kredit];
+                } elseif (bccomp($debit, '0', 2) === 1) {
+                    $baris[] = ['event' => 'tutup_periode_beban', 'konteks' => $dataAkun->kode, 'nominal' => $debit];
+                }
+            }
+        }
+
+        return $baris;
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function rentangPeriode(Period $periode): array
+    {
+        $awal = sprintf('%04d-%02d-01', $periode->tahun, $periode->bulan);
+        $akhir = CarbonImmutable::parse($awal)->endOfMonth()->toDateString();
+
+        return [$awal, $akhir];
+    }
+
+    private function pastikanManajer(?User $pengguna): User
+    {
+        if (! $pengguna instanceof User || ! $pengguna->hasRole(Peran::MANAJER_AKUNTANSI)) {
+            throw new AuthorizationException('Hanya Manajer Accounting yang dapat menutup atau membuka kembali periode.');
+        }
+
+        return $pengguna;
     }
 
     /**
