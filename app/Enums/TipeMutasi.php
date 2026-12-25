@@ -10,6 +10,7 @@ enum TipeMutasi: string
     case SALE = 'SALE';
     case WASTE = 'WASTE';
     case OPNAME_ADJ = 'OPNAME_ADJ';
+    case SALE_RETURN = 'SALE_RETURN';
 
     public function label(): string
     {
@@ -20,6 +21,7 @@ enum TipeMutasi: string
             self::SALE => 'Penjualan',
             self::WASTE => 'Waste',
             self::OPNAME_ADJ => 'Penyesuaian opname',
+            self::SALE_RETURN => 'Retur penjualan',
         };
     }
 }

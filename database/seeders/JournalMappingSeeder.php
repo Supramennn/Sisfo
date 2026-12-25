@@ -31,10 +31,22 @@ class JournalMappingSeeder extends Seeder
             'penjualan_pb1:KAS' => [['1-1100', '2-1200']],
             'penjualan_pb1:BANK' => [['1-1200', '2-1200']],
 
+            'retur_penjualan_pendapatan' => [['4-1000', '1-1100']],
+            'retur_penjualan_pendapatan:KAS' => [['4-1000', '1-1100']],
+            'retur_penjualan_pendapatan:BANK' => [['4-1000', '1-1200']],
+            'retur_penjualan_pb1' => [['2-1200', '1-1100']],
+            'retur_penjualan_pb1:KAS' => [['2-1200', '1-1100']],
+            'retur_penjualan_pb1:BANK' => [['2-1200', '1-1200']],
+
             'hpp_penjualan' => [['5-1000', '1-1300']],
             'hpp_penjualan:SEAFOOD' => [['5-1000', '1-1300']],
             'hpp_penjualan:KERING' => [['5-1000', '1-1310']],
             'hpp_penjualan:MINUMAN' => [['5-1000', '1-1320']],
+
+            'retur_hpp_penjualan' => [['1-1300', '5-1000']],
+            'retur_hpp_penjualan:SEAFOOD' => [['1-1300', '5-1000']],
+            'retur_hpp_penjualan:KERING' => [['1-1310', '5-1000']],
+            'retur_hpp_penjualan:MINUMAN' => [['1-1320', '5-1000']],
 
             'waste_trimming' => [['5-2000', '1-1300']],
             'waste_trimming:SEAFOOD' => [['5-2000', '1-1300']],

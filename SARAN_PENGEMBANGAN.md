@@ -4,7 +4,7 @@ Tanggal: 22 Desember 2026
 
 Dasar penilaian: `PRD.md`, `DESIGN.md`, `STATUS.md`, dan kode aplikasi. Modul M1 sampai M7 sudah selesai dan seluruh test hijau. Dokumen ini memisahkan temuan yang belum sesuai dengan PRD/DESIGN dari saran pengembangan lanjutan.
 
-Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor 7 sudah tersedia script dan runbook, tinggal dipasang cron dan penyimpanan offsite saat deployment; halaman profil dan ganti kata sandi mandiri sudah dikerjakan. Sisanya belum dikerjakan.
+Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor 7 sudah tersedia script dan runbook, tinggal dipasang cron dan penyimpanan offsite saat deployment; halaman profil, ganti kata sandi mandiri, dan koreksi penjualan (void penuh/retur sebagian) sudah dikerjakan; retur supplier dan pembatalan pembayaran masih terpisah. Sisanya belum dikerjakan.
 
 ## 1. Kesenjangan terhadap PRD dan DESIGN
 
@@ -30,7 +30,7 @@ Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor
 - Opsional: autentikasi dua faktor untuk peran Finance dan Manajer Accounting.
 
 ### Koreksi dan pembatalan transaksi
-- Dokumen retur penjualan atau void penjualan dengan alasan. Saat ini penjualan `SELESAI` tidak punya jalur koreksi selain jurnal balik manual.
+- ~~Dokumen retur penjualan atau void penjualan dengan alasan.~~ Sudah tersedia di `/penjualan/koreksi` (void penuh/retur sebagian, stok balik ke batch asal, jurnal balik otomatis, laporan neto, audit).
 - Retur barang ke supplier untuk barang yang sudah diterima, bukan hanya qty ditolak saat penerimaan.
 - Pembatalan atau koreksi transfer, waste, dan pembayaran yang sudah terposting lewat dokumen balik yang otomatis membuat jurnal balik dan mengubah status terkait.
 - Sinkronisasi jurnal balik manual terhadap `payments` dan `status_bayar` agar pembayaran yang dikoreksi tidak menyisakan status lunas palsu.

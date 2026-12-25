@@ -187,9 +187,20 @@ Terakhir diperbarui: 25 Desember 2026
 - Tautan Profil ditambahkan di sidebar dan blok nama pengguna di header.
 - Test `tests/Feature/ProfilTest.php` (7 test) mencakup akses semua peran, redirect tamu, tautan navigasi, perubahan kata sandi, penolakan kata sandi salah/lemah/sama/konfirmasi beda, dan audit log bebas hash.
 
+### Koreksi penjualan: void penuh dan retur sebagian (25 Desember 2026)
+
+- Skema baru (disetujui pemilik proyek, keputusan 1B/2A/3A/4A): tabel `sale_returns` dan `sale_return_items`; enum `JenisKoreksiSale` (`VOID`, `RETUR`) dan `TipeMutasi::SALE_RETURN`; model `SaleReturn` dan `SaleReturnItem` tidak dapat diubah/dihapus dan terdaftar di audit observer.
+- `SalesService::voidPenuh` dan `returSebagian` (lewat `catatKoreksi`) mencatat dokumen koreksi bertanggal hari ini dalam satu transaksi atomik; dokumen penjualan asli dan `sale_items` tidak diubah.
+- Stok dipulihkan ke batch asal dengan memutar ulang mutasi `SALE` asli per item dan resep; qty retur kumulatif per item dibatasi qty terjual, void hanya boleh sebelum ada retur, dan setelah void tidak ada koreksi lagi.
+- Jurnal balik `SALE_RETURN` memakai pemetaan `retur_penjualan_pendapatan`, `retur_penjualan_pb1`, dan `retur_hpp_penjualan` per kategori (tanpa akun hardcode), wajib seimbang, dan mengikuti periode tanggal koreksi.
+- Hak koreksi: Sales hanya untuk transaksi tanggal hari ini; Manajer Accounting dapat mengoreksi tanggal lama. Keduanya dicek di `SalePolicy::koreksi` dan `SalesService::pastikanKoreksi`.
+- Laporan dan dashboard menghitung koreksi secara neto berdasarkan tanggal koreksi: `SalesService::hppPeriode`, `totalPenjualanPeriode`, `hppPerMenu`, `ReportService::hppPerMenu`, dan laba rugi lewat akun jurnal.
+- Layar `/penjualan/koreksi` (`App\Livewire\Penjualan\KoreksiPenjualan`, policy `SaleReturnPolicy`): daftar penjualan selesai, sisa qty per item, void penuh atau retur sebagian dengan alasan wajib, riwayat koreksi; Sales tidak melihat HPP/biaya.
+- Test `tests/Feature/KoreksiPenjualanTest.php` (10 test, 238 assertion) mencakup void penuh, retur bertahap lintas batch, penolakan retur berlebih/void setelah retur/alasan kosong/status belum selesai, RBAC dan periode, multi-kategori, rollback gagal posting, data legacy tanpa item/mutasi, serta layar Livewire.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 164 passed, 1625 assertions (termasuk `LegacyImportTest`, `LegacyTransactionImportTest`, dan `ProfilTest`).
+- `php artisan test --compact`: 174 passed, 1863 assertions (termasuk `LegacyImportTest`, `LegacyTransactionImportTest`, `ProfilTest`, dan `KoreksiPenjualanTest`).
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.
@@ -227,8 +238,10 @@ php artisan test
 - Suhu terima di atas `senju.suhu_terima_maks_c` ditolak di server, bukan hanya diberi banner, untuk menjaga keamanan pangan.
 - Pembukaan kembali periode wajib alasan dan tercatat di `audit_logs`; belum ada pembatasan berjenjang atau persetujuan ganda.
 - Backup database memakai script `scripts/backup-database.sh` dan prosedur di `docs/backup-restore.md`; cron dan penyimpanan offsite tetap disiapkan saat deployment.
+- Koreksi penjualan memakai dokumen `sale_returns`/`sale_return_items` terpisah, bukan mengubah penjualan asli. Stok kembali ke batch asal lewat mutasi `SALE_RETURN`; jurnal balik dan laporan neto memakai tanggal koreksi. Sales hanya boleh mengoreksi transaksi hari yang sama, Manajer Accounting untuk tanggal lama.
 
 ## Langkah berikutnya
 
 1. Modul M1–M7 selesai. Tidak ada modul berikutnya dalam ruang lingkup `PRD.md`.
-2. Prioritas tinggi tanpa skema dari `SARAN_PENGEMBANGAN.md` sudah dikerjakan. Prioritas menengah dimulai dengan halaman profil dan ganti kata sandi mandiri; sisa saran menengah/rendah yang membutuhkan keputusan klien atau perubahan skema belum dikerjakan.
+2. Prioritas tinggi tanpa skema dari `SARAN_PENGEMBANGAN.md` sudah dikerjakan. Prioritas menengah dimulai dengan halaman profil, ganti kata sandi mandiri, dan koreksi penjualan; sisa saran menengah/rendah yang membutuhkan keputusan klien atau perubahan skema belum dikerjakan.
+3. Menunggu keputusan pemilik proyek untuk opsi: persetujuan qty terima melebihi PO, jurnal penutup periode, unggah bukti faktur/penerimaan, notifikasi dalam aplikasi, dan pipeline CI.

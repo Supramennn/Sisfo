@@ -26,6 +26,8 @@ use App\Models\Recipe;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\SaleReturn;
+use App\Models\SaleReturnItem;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\Transfer;
@@ -62,7 +64,7 @@ class AppServiceProvider extends ServiceProvider
             Measurement::class, PurchaseList::class, PurchaseListItem::class,
             Transfer::class, TransferItem::class, Waste::class, WasteItem::class,
             Opname::class, OpnameItem::class, Menu::class, Recipe::class,
-            Sale::class, SaleItem::class, Journal::class, JournalLine::class,
+            Sale::class, SaleItem::class, SaleReturn::class, SaleReturnItem::class, Journal::class, JournalLine::class,
             CashbankAccount::class, Payment::class,
         ] as $model) {
             $model::observe(AuditObserver::class);

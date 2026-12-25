@@ -146,7 +146,8 @@
 
                 @php
                     $bolehMenuPenjualan = auth()->user()->can('viewAny', \App\Models\Menu::class)
-                        || auth()->user()->can('viewAny', \App\Models\Sale::class);
+                        || auth()->user()->can('viewAny', \App\Models\Sale::class)
+                        || auth()->user()->can('viewAny', \App\Models\SaleReturn::class);
                 @endphp
                 @if($bolehMenuPenjualan)
                     <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Penjualan</p>
@@ -161,6 +162,12 @@
                     <a href="{{ route('penjualan.index') }}"
                        class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('penjualan.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
                         Penjualan
+                    </a>
+                @endcan
+                @can('viewAny', \App\Models\SaleReturn::class)
+                    <a href="{{ route('penjualan.koreksi') }}"
+                       class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('penjualan.koreksi') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
+                        Koreksi Penjualan
                     </a>
                 @endcan
 

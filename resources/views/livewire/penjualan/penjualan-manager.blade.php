@@ -8,9 +8,14 @@
             <h1 class="h1">Penjualan</h1>
             <p class="text-sm text-muted mt-1">Catat penjualan menu dan paket. Stok bahan dipotong FEFO sesuai resep.</p>
         </div>
-        @unless($bolehJual)
-            <p class="text-sm text-muted">Peran Anda memantau antrean kekurangan stok dan memberi persetujuan.</p>
-        @endunless
+        <div class="flex flex-wrap items-center gap-3">
+            @unless($bolehJual)
+                <p class="text-sm text-muted">Peran Anda memantau antrean kekurangan stok dan memberi persetujuan.</p>
+            @endunless
+            @can('viewAny', \App\Models\SaleReturn::class)
+                <a href="{{ route('penjualan.koreksi') }}" class="btn-secondary">Koreksi Penjualan</a>
+            @endcan
+        </div>
     </div>
 
     @if($receipt)

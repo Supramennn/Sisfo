@@ -57,6 +57,11 @@ class Sale extends Model
         return $this->hasMany(SaleItem::class, 'id_sale', 'id_sale');
     }
 
+    public function returns(): HasMany
+    {
+        return $this->hasMany(SaleReturn::class, 'id_sale', 'id_sale');
+    }
+
     public function totalHpp(): string
     {
         $total = '0.00';

@@ -261,6 +261,33 @@ class ReportService
             $hasil[$id]['hpp'] = bcadd($hasil[$id]['hpp'], (string) $row->hpp, 2);
         }
 
+        $retur = DB::table('sale_return_items as sri')
+            ->join('sale_returns as r', 'r.id_sale_return', '=', 'sri.id_sale_return')
+            ->join('sale_items as si', 'si.id_sale_item', '=', 'sri.id_sale_item')
+            ->join('menus as m', 'm.id_menu', '=', 'si.id_menu')
+            ->whereBetween('r.tgl', [$rentang['awal'], $rentang['akhir']])
+            ->select(['m.id_menu', 'm.nama', 'sri.qty', 'sri.harga', 'sri.hpp'])
+            ->get();
+
+        foreach ($retur as $row) {
+            $id = (int) $row->id_menu;
+            $hasil[$id] ??= [
+                'id_menu' => $id,
+                'nama' => (string) $row->nama,
+                'qty' => '0.000',
+                'omzet' => '0.00',
+                'hpp' => '0.00',
+                'margin' => '0.00',
+            ];
+            $hasil[$id]['qty'] = bcsub($hasil[$id]['qty'], (string) $row->qty, 3);
+            $hasil[$id]['omzet'] = bcsub($hasil[$id]['omzet'], Uang::kali((string) $row->qty, (string) $row->harga), 2);
+            $hasil[$id]['hpp'] = bcsub($hasil[$id]['hpp'], (string) $row->hpp, 2);
+        }
+
+        $hasil = array_filter($hasil, fn (array $baris) => bccomp($baris['qty'], '0', 3) !== 0
+            || bccomp($baris['omzet'], '0', 2) !== 0
+            || bccomp($baris['hpp'], '0', 2) !== 0);
+
         $totalQty = '0.000';
         $totalOmzet = '0.00';
         $totalHpp = '0.00';

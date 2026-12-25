@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 class SaleItem extends Model
@@ -36,5 +37,10 @@ class SaleItem extends Model
     public function menu(): BelongsTo
     {
         return $this->belongsTo(Menu::class, 'id_menu', 'id_menu');
+    }
+
+    public function returnItems(): HasMany
+    {
+        return $this->hasMany(SaleReturnItem::class, 'id_sale_item', 'id_sale_item');
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\Peran;
 use App\Enums\StatusSale;
 use App\Models\Sale;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 
 class SalePolicy
 {
@@ -44,5 +45,15 @@ class SalePolicy
     {
         return $user->hasRole(Peran::INVENTORY)
             && $sale->status === StatusSale::MENUNGGU_STOK;
+    }
+
+    public function koreksi(User $user, Sale $sale): bool
+    {
+        if ($user->hasRole(Peran::MANAJER_AKUNTANSI)) {
+            return true;
+        }
+
+        return $user->hasRole(Peran::SALES)
+            && $sale->tgl->toDateString() === CarbonImmutable::now()->toDateString();
     }
 }

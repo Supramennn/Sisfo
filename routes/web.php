@@ -20,6 +20,7 @@ use App\Livewire\Pembelian\PurchaseListManager;
 use App\Livewire\Pembelian\PurchaseOrderManager;
 use App\Livewire\Pembelian\ReportPo;
 use App\Livewire\Pembelian\ReportPurchaseAging;
+use App\Livewire\Penjualan\KoreksiPenjualan;
 use App\Livewire\Penjualan\PenjualanManager;
 use App\Livewire\Penjualan\ResepManager;
 use App\Livewire\Profil\ProfilManager;
@@ -41,6 +42,7 @@ use App\Models\Opname;
 use App\Models\PurchaseList;
 use App\Models\PurchaseOrder;
 use App\Models\Sale;
+use App\Models\SaleReturn;
 use App\Models\StockBalance;
 use App\Models\Supplier;
 use App\Models\Transfer;
@@ -103,6 +105,8 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->middleware('can:viewAny,'.Menu::class)->name('resep.index');
     Route::get('/penjualan', PenjualanManager::class)
         ->middleware('can:viewAny,'.Sale::class)->name('penjualan.index');
+    Route::get('/penjualan/koreksi', KoreksiPenjualan::class)
+        ->middleware('can:viewAny,'.SaleReturn::class)->name('penjualan.koreksi');
 
     Route::get('/akuntansi/coa', AccountPeriodManager::class)
         ->middleware('can:viewAny,'.Account::class)->name('akuntansi.coa');
