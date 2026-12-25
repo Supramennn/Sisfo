@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\StatusPenerimaan;
 use App\Models\GoodsReceipt;
 use App\Models\PurchaseOrder;
 use App\Support\Uang;
@@ -16,7 +17,7 @@ class PurchaseReportService
     public function analisisPo(array $filter = []): array
     {
         $orders = PurchaseOrder::query()
-            ->with(['supplier', 'items.item', 'receipts.items'])
+            ->with(['supplier', 'items.item', 'receipts' => fn ($q) => $q->where('status', StatusPenerimaan::SELESAI->value), 'receipts.items'])
             ->when(! empty($filter['id_supplier']), fn ($q) => $q->where('id_supplier', (int) $filter['id_supplier']))
             ->when(! empty($filter['status']), fn ($q) => $q->where('status', (string) $filter['status']))
             ->when(! empty($filter['dari']), fn ($q) => $q->whereDate('tgl_po', '>=', (string) $filter['dari']))
@@ -106,7 +107,7 @@ class PurchaseReportService
     public function laporanPo(array $filter = []): array
     {
         $orders = PurchaseOrder::query()
-            ->with(['supplier', 'items', 'receipts.items'])
+            ->with(['supplier', 'items', 'receipts' => fn ($q) => $q->where('status', StatusPenerimaan::SELESAI->value), 'receipts.items'])
             ->when(! empty($filter['id_supplier']), fn ($q) => $q->where('id_supplier', (int) $filter['id_supplier']))
             ->when(! empty($filter['status']), fn ($q) => $q->where('status', (string) $filter['status']))
             ->when(! empty($filter['dari']), fn ($q) => $q->whereDate('tgl_po', '>=', (string) $filter['dari']))
@@ -178,6 +179,7 @@ class PurchaseReportService
 
         $receipts = GoodsReceipt::query()
             ->with(['po.supplier', 'items', 'payments'])
+            ->where('status', StatusPenerimaan::SELESAI->value)
             ->when(! empty($filter['id_supplier']), fn ($q) => $q->whereHas('po', fn ($sub) => $sub->where('id_supplier', (int) $filter['id_supplier'])))
             ->orderBy('tgl_terima')
             ->orderBy('id_gr')

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AksiAudit;
 use App\Enums\PeriodeStatus;
 use App\Enums\StatusBayar;
+use App\Enums\StatusPenerimaan;
 use App\Enums\StatusSale;
 use App\Enums\StatusTransfer;
 use App\Enums\SumberJurnal;
@@ -349,6 +350,10 @@ class AccountingService
                 throw new InvalidArgumentException('Penerimaan barang tidak ditemukan.');
             }
 
+            if ($gr->status !== StatusPenerimaan::SELESAI) {
+                throw new DomainException("Penerimaan {$gr->no_gr} belum disetujui atau ditolak. Pembayaran tidak dapat dicatat.");
+            }
+
             $jumlah = Desimal::normalisasi((string) ($data['jumlah'] ?? '0'), 'Jumlah pembayaran', 2);
             if (bccomp($jumlah, '0', 2) !== 1) {
                 throw new InvalidArgumentException('Jumlah pembayaran harus lebih dari 0.');
@@ -409,6 +414,7 @@ class AccountingService
     {
         $receipts = GoodsReceipt::query()
             ->with(['po.supplier'])
+            ->where('status', StatusPenerimaan::SELESAI->value)
             ->orderBy('tgl_terima')
             ->orderBy('id_gr')
             ->get();

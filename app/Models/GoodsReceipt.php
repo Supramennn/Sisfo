@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StatusBayar;
+use App\Enums\StatusPenerimaan;
 use Database\Factories\GoodsReceiptFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,7 @@ class GoodsReceipt extends Model
     protected $fillable = [
         'no_gr', 'id_po', 'id_warehouse', 'id_user', 'tgl_terima',
         'no_faktur_supplier', 'suhu_terima', 'status_bayar',
+        'status', 'id_approver', 'tgl_approval', 'alasan_tolak',
     ];
 
     protected function casts(): array
@@ -31,6 +33,8 @@ class GoodsReceipt extends Model
             'tgl_terima' => 'date:Y-m-d',
             'suhu_terima' => 'decimal:2',
             'status_bayar' => StatusBayar::class,
+            'status' => StatusPenerimaan::class,
+            'tgl_approval' => 'date:Y-m-d',
         ];
     }
 
@@ -52,6 +56,11 @@ class GoodsReceipt extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'id_user', 'id_user');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_approver', 'id_user');
     }
 
     public function items(): HasMany

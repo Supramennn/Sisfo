@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pembelian;
 
+use App\Enums\StatusPenerimaan;
 use App\Enums\StatusPo;
 use App\Livewire\Concerns\PaginasiSenju;
 use App\Models\GoodsReceipt;
@@ -41,6 +42,10 @@ class GoodsReceiptManager extends Component
      * @var array<int, array<string, mixed>>
      */
     public array $lines = [];
+
+    public ?int $detailId = null;
+
+    public string $alasanPenolakan = '';
 
     public function mount(): void
     {
@@ -179,7 +184,11 @@ class GoodsReceiptManager extends Component
                 'items' => $this->lines,
             ]);
 
-            session()->flash('status', "Penerimaan {$receipt->no_gr} tersimpan. Stok dan harga beli terakhir diperbarui.");
+            if ($receipt->status === StatusPenerimaan::MENUNGGU_APPROVAL) {
+                session()->flash('status', "Penerimaan {$receipt->no_gr} disimpan dan menunggu persetujuan Manajer Accounting. Stok, batch, jurnal, dan harga beli terakhir belum berubah.");
+            } else {
+                session()->flash('status', "Penerimaan {$receipt->no_gr} tersimpan. Stok dan harga beli terakhir diperbarui.");
+            }
             $this->resetForm();
         } catch (DomainException|InvalidArgumentException $e) {
             $this->addError('penerimaan', $e->getMessage());
@@ -247,6 +256,57 @@ class GoodsReceiptManager extends Component
         return bccomp(Uang::normalisasi($suhu, 2), Uang::normalisasi($batas, 2), 2) === 1;
     }
 
+    public function bukaDetail(int $id): void
+    {
+        $receipt = GoodsReceipt::query()->findOrFail($id);
+        Gate::authorize('view', $receipt);
+
+        $this->detailId = $id;
+        $this->alasanPenolakan = '';
+        $this->resetValidation(['approval', 'alasanPenolakan']);
+    }
+
+    public function tutupDetail(): void
+    {
+        $this->reset(['detailId', 'alasanPenolakan']);
+        $this->resetValidation(['approval', 'alasanPenolakan']);
+    }
+
+    public function setujui(int $id, ReceivingService $service): void
+    {
+        $receipt = GoodsReceipt::query()->findOrFail($id);
+        Gate::authorize('setujui', $receipt);
+
+        try {
+            $service->setujui($receipt, auth()->user());
+            session()->flash('status', "Penerimaan {$receipt->no_gr} disetujui. Stok, batch, jurnal, dan harga beli terakhir sudah diperbarui.");
+            $this->tutupDetail();
+        } catch (DomainException|InvalidArgumentException $e) {
+            $this->addError('approval', $e->getMessage());
+        }
+    }
+
+    public function tolak(int $id, ReceivingService $service): void
+    {
+        $receipt = GoodsReceipt::query()->findOrFail($id);
+        Gate::authorize('tolak', $receipt);
+
+        $this->validate([
+            'alasanPenolakan' => ['required', 'string', 'max:255'],
+        ], [
+            'alasanPenolakan.required' => 'Alasan penolakan penerimaan wajib diisi.',
+            'alasanPenolakan.max' => 'Alasan penolakan penerimaan maksimal 255 karakter.',
+        ]);
+
+        try {
+            $service->tolak($receipt, $this->alasanPenolakan, auth()->user());
+            session()->flash('status', "Penerimaan {$receipt->no_gr} ditolak. Tidak ada stok, jurnal, atau harga beli yang berubah.");
+            $this->tutupDetail();
+        } catch (DomainException|InvalidArgumentException $e) {
+            $this->addError('approval', $e->getMessage());
+        }
+    }
+
     public function qtyMelebihiSisa(): bool
     {
         foreach ($this->lines as $line) {
@@ -256,11 +316,32 @@ class GoodsReceiptManager extends Component
 
             if (! preg_match('/^\d{1,16}(\.\d+)?$/', $terima)
                 || ! preg_match('/^\d{1,16}(\.\d+)?$/', $tolak)
-                || ! preg_match('/^\d{1,16}(\.\d+)?$/', $sisa)) {
+                || ! preg_match('/^-?\d{1,16}(\.\d+)?$/', $sisa)) {
                 continue;
             }
 
-            if (bccomp(bcadd($terima, $tolak, 3), $sisa, 3) === 1) {
+            $barisMenunggu = bccomp($terima, '0', 3) === 1 && bccomp($terima, $sisa, 3) === 1;
+
+            if (! $barisMenunggu && bccomp(bcadd($terima, $tolak, 3), $sisa, 3) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function qtyDiterimaMelebihiSisa(): bool
+    {
+        foreach ($this->lines as $line) {
+            $terima = (string) ($line['qty_diterima'] ?? '0');
+            $sisa = (string) ($line['sisa'] ?? '0');
+
+            if (! preg_match('/^\d{1,16}(\.\d+)?$/', $terima)
+                || ! preg_match('/^-?\d{1,16}(\.\d+)?$/', $sisa)) {
+                continue;
+            }
+
+            if (bccomp($terima, '0', 3) === 1 && bccomp($terima, $sisa, 3) === 1) {
                 return true;
             }
         }
@@ -284,7 +365,7 @@ class GoodsReceiptManager extends Component
             ->get();
 
         $receipts = GoodsReceipt::query()
-            ->with(['po.supplier', 'warehouse', 'user'])
+            ->with(['po.supplier', 'warehouse', 'user', 'approver'])
             ->withCount('items')
             ->when($this->search !== '', fn ($q) => $q->where(function ($sub) {
                 $sub->where('no_gr', 'like', '%'.$this->search.'%')
@@ -296,12 +377,20 @@ class GoodsReceiptManager extends Component
             ->orderByDesc('id_gr')
             ->paginate(25);
 
+        $detail = $this->detailId
+            ? GoodsReceipt::query()
+                ->with(['po.supplier', 'warehouse', 'user', 'approver', 'items.item'])
+                ->find($this->detailId)
+            : null;
+
         return view('livewire.pembelian.goods-receipt-manager', [
             'poOptions' => $poOptions,
             'warehouseOptions' => Warehouse::query()->orderBy('nama')->get(),
             'receipts' => $receipts,
+            'detail' => $detail,
             'suhuMelebihi' => $this->suhuMelebihiBatas(),
             'qtyMelebihi' => $this->qtyMelebihiSisa(),
+            'perluApproval' => $this->qtyDiterimaMelebihiSisa(),
         ]);
     }
 }

@@ -17,7 +17,7 @@ class GrItem extends Model
 
     protected $primaryKey = 'id_gr_item';
 
-    protected $fillable = ['id_gr', 'id_item', 'qty_diterima', 'qty_ditolak', 'harga_satuan', 'alasan_tolak'];
+    protected $fillable = ['id_gr', 'id_item', 'qty_diterima', 'qty_ditolak', 'harga_satuan', 'alasan_tolak', 'no_batch', 'tgl_kedaluwarsa'];
 
     protected function casts(): array
     {
@@ -25,6 +25,7 @@ class GrItem extends Model
             'qty_diterima' => 'decimal:3',
             'qty_ditolak' => 'decimal:3',
             'harga_satuan' => 'decimal:2',
+            'tgl_kedaluwarsa' => 'date:Y-m-d',
         ];
     }
 

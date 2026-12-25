@@ -25,11 +25,11 @@
             </div>
         @else
             <form wire:submit="simpan"
-                  wire:confirm="Simpan penerimaan? Stok, batch, dan harga beli terakhir langsung diperbarui. Item ditolak tidak menambah stok, dan penerimaan tidak dapat dihapus."
+                  wire:confirm="{{ $perluApproval ? 'Simpan penerimaan? Qty diterima melebihi sisa PO sehingga penerimaan menunggu persetujuan Manajer Accounting. Stok dan jurnal belum berubah.' : 'Simpan penerimaan? Stok, batch, dan harga beli terakhir langsung diperbarui. Item ditolak tidak menambah stok, dan penerimaan tidak dapat dihapus.' }}"
                   class="card space-y-5">
                 <h2 class="h2">Catat Penerimaan</h2>
 
-                @if($suhuMelebihi || $qtyMelebihi)
+                @if($suhuMelebihi || $qtyMelebihi || $perluApproval)
                     <div class="space-y-2">
                         @if($suhuMelebihi)
                             <div class="alert-warning flex items-start gap-2" role="alert">
@@ -39,12 +39,20 @@
                                 <p>Suhu terima {{ Format::qty($suhu_terima) }} °C melebihi batas {{ Format::qty((string) config('senju.suhu_terima_maks_c')) }} °C. Penerimaan tidak dapat disimpan.</p>
                             </div>
                         @endif
+                        @if($perluApproval)
+                            <div class="alert-warning flex items-start gap-2" role="alert">
+                                <svg class="h-5 w-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+                                </svg>
+                                <p>Qty diterima melebihi sisa PO. Penerimaan akan disimpan berstatus Menunggu Persetujuan Manajer Accounting; stok, batch, jurnal, dan harga beli terakhir belum berubah sampai disetujui.</p>
+                            </div>
+                        @endif
                         @if($qtyMelebihi)
                             <div class="alert-error flex items-start gap-2" role="alert">
                                 <svg class="h-5 w-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                     <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
                                 </svg>
-                                <p>Qty diterima dan ditolak ada yang melebihi sisa PO. Kurangi qty atau tolak item dengan alasan.</p>
+                                <p>Qty ditolak melebihi sisa PO. Kurangi qty ditolak atau ubah qty diterima.</p>
                             </div>
                         @endif
                     </div>
@@ -171,6 +179,97 @@
         @endif
     @endif
 
+    @if($detail)
+        @php
+            $bolehSetujui = auth()->user()->can('setujui', $detail);
+            $bolehTolak = auth()->user()->can('tolak', $detail);
+        @endphp
+        <section class="card space-y-4" aria-labelledby="judul-detail-penerimaan">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div>
+                    <h2 id="judul-detail-penerimaan" class="h2">{{ $detail->no_gr }} - {{ $detail->po?->no_po ?? '-' }}</h2>
+                    <p class="text-sm text-muted mt-1">
+                        Tanggal terima {{ Format::tanggal($detail->tgl_terima) }} | Supplier {{ $detail->po?->supplier?->nama ?? '-' }}
+                        | Lokasi {{ $detail->warehouse?->nama ?? '-' }} | Faktur {{ $detail->no_faktur_supplier }}
+                        | Suhu {{ Format::qty($detail->suhu_terima) }} °C
+                    </p>
+                    <p class="text-sm text-muted mt-1">
+                        Dicatat oleh {{ $detail->user?->nama ?? '-' }}
+                        @if($detail->approver) | Diproses oleh {{ $detail->approver->nama }} pada {{ Format::tanggal($detail->tgl_approval) }} @endif
+                    </p>
+                </div>
+                <div class="flex items-center gap-2 self-start">
+                    <span class="badge {{ $detail->status->badgeClass() }}">{{ $detail->status->label() }}</span>
+                    <button type="button" wire:click="tutupDetail" class="btn-secondary px-3">Tutup</button>
+                </div>
+            </div>
+
+            @if($detail->status === \App\Enums\StatusPenerimaan::DITOLAK && $detail->alasan_tolak)
+                <div class="alert-error" role="alert">Alasan penolakan: {{ $detail->alasan_tolak }}</div>
+            @endif
+
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Item</th>
+                            <th class="text-right">Qty diterima</th>
+                            <th class="text-right">Qty ditolak</th>
+                            <th>No. batch</th>
+                            <th>Tgl kedaluwarsa</th>
+                            <th>Alasan tolak item</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($detail->items as $item)
+                            <tr>
+                                <td>{{ $item->item?->kode ?? '-' }} - {{ $item->item?->nama ?? '-' }}</td>
+                                <td class="num">{{ Format::qty($item->qty_diterima, $item->item?->satuan_beli) }}</td>
+                                <td class="num">{{ Format::qty($item->qty_ditolak, $item->item?->satuan_beli) }}</td>
+                                <td>{{ $item->no_batch ?? '-' }}</td>
+                                <td>{{ $item->tgl_kedaluwarsa ? Format::tanggal($item->tgl_kedaluwarsa) : '-' }}</td>
+                                <td>{{ $item->alasan_tolak ?? '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            @if($bolehSetujui)
+                @error('approval')
+                    <div class="alert-error" role="alert">{{ $message }}</div>
+                @enderror
+
+                <div class="border-t border-border pt-4 space-y-4">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="button" wire:click="setujui({{ $detail->id_gr }})"
+                                wire:confirm="Setujui penerimaan {{ $detail->no_gr }}? Stok, batch, jurnal, dan harga beli terakhir akan diposting sekarang."
+                                wire:loading.attr="disabled" wire:target="setujui"
+                                class="btn-primary">Setujui &amp; Posting</button>
+                        <p class="text-sm text-muted">Stok dan jurnal belum berubah sampai disetujui.</p>
+                    </div>
+
+                    @if($bolehTolak)
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                            <div class="lg:col-span-2">
+                                <label for="alasan-penolakan" class="label">Alasan penolakan</label>
+                                <input id="alasan-penolakan" type="text" wire:model="alasanPenolakan" class="input" maxlength="255"
+                                       placeholder="Contoh: qty melebihi kesepakatan dengan supplier">
+                                @error('alasanPenolakan') <p class="error">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="flex items-start lg:items-end">
+                                <button type="button" wire:click="tolak({{ $detail->id_gr }})"
+                                        wire:confirm="Tolak penerimaan {{ $detail->no_gr }}? Penerimaan ditolak dan tidak dapat diposting."
+                                        wire:loading.attr="disabled" wire:target="tolak"
+                                        class="btn-danger w-full">Tolak Penerimaan</button>
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            @endif
+        </section>
+    @endif
+
     <div>
         <label for="cari-gr" class="sr-only">Cari penerimaan</label>
         <input id="cari-gr" type="search" wire:model.live.debounce.300ms="search" class="input md:max-w-sm"
@@ -196,6 +295,8 @@
                         <th class="text-right">Suhu</th>
                         <th class="text-right">Item</th>
                         <th>Status bayar</th>
+                        <th>Status penerimaan</th>
+                        <th>Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -211,6 +312,14 @@
                             <td class="num">{{ $receipt->items_count }}</td>
                             <td>
                                 <span class="badge {{ $receipt->status_bayar->badgeClass() }}">{{ $receipt->status_bayar->label() }}</span>
+                            </td>
+                            <td>
+                                <span class="badge {{ $receipt->status->badgeClass() }}">{{ $receipt->status->label() }}</span>
+                            </td>
+                            <td>
+                                <button type="button" wire:click="bukaDetail({{ $receipt->id_gr }})" class="btn-secondary px-3">
+                                    {{ $receipt->status === \App\Enums\StatusPenerimaan::MENUNGGU_APPROVAL ? 'Tinjau' : 'Detail' }}
+                                </button>
                             </td>
                         </tr>
                     @endforeach

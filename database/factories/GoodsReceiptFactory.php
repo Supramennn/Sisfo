@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\Peran;
 use App\Enums\StatusBayar;
+use App\Enums\StatusPenerimaan;
 use App\Models\GoodsReceipt;
 use App\Models\PurchaseOrder;
 use App\Models\Role;
@@ -27,6 +28,7 @@ class GoodsReceiptFactory extends Factory
             'no_faktur_supplier' => fake()->bothify('INV-####??'),
             'suhu_terima' => '3.00',
             'status_bayar' => StatusBayar::BELUM_LUNAS,
+            'status' => StatusPenerimaan::SELESAI,
         ];
     }
 }

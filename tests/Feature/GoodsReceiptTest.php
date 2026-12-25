@@ -3,22 +3,28 @@
 use App\Enums\Peran;
 use App\Enums\PeriodeStatus;
 use App\Enums\StatusBayar;
+use App\Enums\StatusPenerimaan;
 use App\Enums\StatusPo;
 use App\Enums\TipeMutasi;
 use App\Livewire\Pembelian\GoodsReceiptManager;
 use App\Models\AuditLog;
 use App\Models\Batch;
+use App\Models\CashbankAccount;
 use App\Models\GoodsReceipt;
 use App\Models\GrItem;
 use App\Models\Item;
+use App\Models\Journal;
 use App\Models\Period;
 use App\Models\PurchaseOrder;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\AccountingService;
+use App\Services\PurchaseReportService;
 use App\Services\PurchasingService;
 use App\Services\ReceivingService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -210,7 +216,7 @@ it('memperbarui harga beli terakhir pada setiap penerimaan dan mencatat nilai la
     expect(bccomp((string) $log->nilai_baru['harga_beli_terakhir'], '420000', 2))->toBe(0);
 });
 
-it('menolak qty diterima melebihi sisa PO tanpa mengubah data', function () {
+it('menyimpan qty diterima melebihi sisa PO sebagai menunggu persetujuan tanpa mengubah stok', function () {
     $purchasing = buatPengguna(Peran::PURCHASING);
     $inventory = buatPengguna(Peran::INVENTORY);
     [$po, $item] = m3PoSiapTerima($purchasing);
@@ -218,33 +224,57 @@ it('menolak qty diterima melebihi sisa PO tanpa mengubah data', function () {
     $this->actingAs($inventory);
     $service = app(ReceivingService::class);
 
-    expect(fn () => $service->simpanPenerimaan(
-        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6'])
-    ))->toThrow(DomainException::class, 'melebihi sisa PO');
+    $receipt = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
 
-    expect(GoodsReceipt::query()->count())->toBe(0);
-    expect(GrItem::query()->count())->toBe(0);
+    expect($receipt->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+    expect(GoodsReceipt::query()->count())->toBe(1);
+    expect(GrItem::query()->count())->toBe(1);
+    $grItem = GrItem::query()->firstOrFail();
+    expect($grItem->no_batch)->toBe('SAL-LEBIH');
+    expect($grItem->tgl_kedaluwarsa->toDateString())->toBe('2026-12-25');
+
     expect(Batch::query()->count())->toBe(0);
     expect(DB::table('stock_balances')->count())->toBe(0);
     expect(StockMovement::query()->count())->toBe(0);
+    expect(Journal::query()->count())->toBe(0);
     expect($po->fresh()->status)->toBe(StatusPo::DIKIRIM);
     expect(bccomp((string) $item->fresh()->harga_beli_terakhir, '380000', 2))->toBe(0);
-    expect(AuditLog::query()
-        ->whereIn('tabel', ['goods_receipts', 'gr_items', 'batches', 'stock_movements'])
-        ->count())->toBe(0);
-    expect(AuditLog::query()->where('tabel', 'items')->where('aksi', 'UPDATE')->count())->toBe(0);
 
     $service->simpanPenerimaan(
         m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '3', 'no_batch' => 'SAL-001'])
     );
 
-    expect(fn () => $service->simpanPenerimaan(
-        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '3', 'no_batch' => 'SAL-002'])
-    ))->toThrow(DomainException::class, 'melebihi sisa PO');
+    expect($service->sisaPerItem($po->fresh('items'))[$item->id_item])->toBe('2.000');
 
-    expect(GoodsReceipt::query()->count())->toBe(1);
+    $pendingLagi = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '3', 'no_batch' => 'SAL-002'])
+    );
+
+    expect($pendingLagi->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+    expect(GoodsReceipt::query()->count())->toBe(3);
     expect($po->fresh()->status)->toBe(StatusPo::SEBAGIAN);
     expect(bccomp((string) DB::table('stock_balances')->sum('qty'), '3', 3))->toBe(0);
+});
+
+it('menolak qty ditolak melebihi sisa PO saat qty diterima masih dalam sisa', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+
+    expect(fn () => app(ReceivingService::class)->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, [
+            'qty_diterima' => '2',
+            'qty_ditolak' => '4',
+            'alasan_tolak' => 'Tidak sesuai spesifikasi',
+        ])
+    ))->toThrow(DomainException::class, 'melebihi sisa PO');
+
+    expect(GoodsReceipt::query()->count())->toBe(0);
+    expect(Batch::query()->count())->toBe(0);
 });
 
 it('mewajibkan alasan saat menolak item dan tidak menambah batch atau stok', function () {
@@ -546,4 +576,301 @@ it('membatalkan seluruh perubahan bila gagal di tengah posting penerimaan', func
         ->whereIn('tabel', ['goods_receipts', 'gr_items', 'batches', 'stock_movements'])
         ->count())->toBe(0);
     expect(AuditLog::query()->where('tabel', 'items')->where('aksi', 'UPDATE')->count())->toBe(0);
+});
+
+it('memposting penerimaan menunggu setelah disetujui Manajer Accounting', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+
+    $service = app(ReceivingService::class);
+    $receipt = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
+
+    expect($receipt->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+
+    $this->actingAs($manajer);
+    $disetujui = $service->setujui($receipt, $manajer);
+
+    expect($disetujui->status)->toBe(StatusPenerimaan::SELESAI);
+    expect((int) $disetujui->id_approver)->toBe($manajer->id_user);
+    expect($disetujui->tgl_approval?->toDateString())->toBe(now()->toDateString());
+
+    $batch = Batch::query()->firstOrFail();
+    expect($batch->no_batch)->toBe('SAL-LEBIH');
+    expect($batch->tgl_kedaluwarsa->toDateString())->toBe('2026-12-25');
+    expect(bccomp((string) $batch->qty_awal, '6', 3))->toBe(0);
+    expect(bccomp((string) DB::table('stock_balances')->sum('qty'), '6', 3))->toBe(0);
+    expect(StockMovement::query()->count())->toBe(1);
+    expect($po->fresh()->status)->toBe(StatusPo::SELESAI);
+    expect(bccomp((string) $item->fresh()->harga_beli_terakhir, '400000', 2))->toBe(0);
+
+    $journal = Journal::query()->with('lines')->firstOrFail();
+    expect($journal->ref_tipe)->toBe('GR');
+    expect((int) $journal->ref_id)->toBe((int) $receipt->id_gr);
+    expect((int) $journal->id_user)->toBe((int) $manajer->id_user);
+    $debit = '0.00';
+    $kredit = '0.00';
+    foreach ($journal->lines as $line) {
+        $debit = bcadd($debit, (string) $line->debit, 2);
+        $kredit = bcadd($kredit, (string) $line->kredit, 2);
+    }
+    expect(bccomp($debit, '2400000', 2))->toBe(0);
+    expect(bccomp($debit, $kredit, 2))->toBe(0);
+
+    $log = AuditLog::query()
+        ->where('tabel', 'goods_receipts')
+        ->where('id_record', $receipt->id_gr)
+        ->where('aksi', 'UPDATE')
+        ->latest('id_log')
+        ->first();
+    expect($log)->not->toBeNull();
+    expect($log->nilai_lama['status'])->toBe('MENUNGGU_APPROVAL');
+    expect($log->nilai_baru['status'])->toBe('SELESAI');
+});
+
+it('hanya Manajer Accounting yang dapat menyetujui atau menolak penerimaan', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+    $service = app(ReceivingService::class);
+    $receipt = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
+
+    foreach ([Peran::INVENTORY, Peran::PURCHASING, Peran::SALES, Peran::FINANCE] as $peran) {
+        $lain = buatPengguna($peran);
+        expect(fn () => $service->setujui($receipt, $lain))->toThrow(AuthorizationException::class);
+        expect(fn () => $service->tolak($receipt, 'Tidak sesuai', $lain))->toThrow(AuthorizationException::class);
+    }
+
+    expect($receipt->fresh()->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+    expect(Batch::query()->count())->toBe(0);
+    expect(Journal::query()->count())->toBe(0);
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('setujui', $receipt->id_gr)
+        ->assertForbidden();
+
+    Livewire::actingAs($lain = buatPengguna(Peran::PURCHASING))
+        ->test(GoodsReceiptManager::class)
+        ->call('tolak', $receipt->id_gr)
+        ->assertForbidden();
+});
+
+it('menolak penerimaan menunggu dengan alasan tanpa mengubah stok maupun PO', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+
+    $service = app(ReceivingService::class);
+    $receipt = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
+
+    $this->actingAs($manajer);
+    expect(fn () => $service->tolak($receipt, '   ', $manajer))
+        ->toThrow(InvalidArgumentException::class, 'Alasan penolakan');
+
+    $ditolak = $service->tolak($receipt, 'Melebihi kesepakatan supplier', $manajer);
+
+    expect($ditolak->status)->toBe(StatusPenerimaan::DITOLAK);
+    expect((int) $ditolak->id_approver)->toBe($manajer->id_user);
+    expect($ditolak->tgl_approval)->not->toBeNull();
+    expect($ditolak->alasan_tolak)->toBe('Melebihi kesepakatan supplier');
+    expect(Batch::query()->count())->toBe(0);
+    expect(DB::table('stock_balances')->count())->toBe(0);
+    expect(StockMovement::query()->count())->toBe(0);
+    expect(Journal::query()->count())->toBe(0);
+    expect($po->fresh()->status)->toBe(StatusPo::DIKIRIM);
+    expect(bccomp((string) $item->fresh()->harga_beli_terakhir, '380000', 2))->toBe(0);
+    expect(fn () => $service->setujui($ditolak, $manajer))->toThrow(DomainException::class, 'MENUNGGU_APPROVAL');
+    expect(fn () => $service->tolak($ditolak, 'Lagi', $manajer))->toThrow(DomainException::class, 'MENUNGGU_APPROVAL');
+
+    $this->actingAs($inventory);
+    $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '5', 'no_batch' => 'SAL-001'])
+    );
+
+    expect($po->fresh()->status)->toBe(StatusPo::SELESAI);
+    expect(bccomp((string) DB::table('stock_balances')->sum('qty'), '5', 3))->toBe(0);
+});
+
+it('menggulung seluruh posting persetujuan bila gagal di tengah', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+    $service = app(ReceivingService::class);
+    $receipt = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
+
+    $this->actingAs($manajer);
+    DB::listen(function ($query) {
+        if (str_contains($query->sql, 'harga_beli_terakhir')) {
+            throw new RuntimeException('gagal saat persetujuan');
+        }
+    });
+
+    expect(fn () => $service->setujui($receipt, $manajer))
+        ->toThrow(RuntimeException::class, 'gagal saat persetujuan');
+
+    $segar = $receipt->fresh();
+    expect($segar->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+    expect($segar->id_approver)->toBeNull();
+    expect($segar->tgl_approval)->toBeNull();
+    expect(Batch::query()->count())->toBe(0);
+    expect(DB::table('stock_balances')->count())->toBe(0);
+    expect(StockMovement::query()->count())->toBe(0);
+    expect(Journal::query()->count())->toBe(0);
+    expect($po->fresh()->status)->toBe(StatusPo::DIKIRIM);
+    expect(bccomp((string) $item->fresh()->harga_beli_terakhir, '380000', 2))->toBe(0);
+});
+
+it('menolak persetujuan bila periode penerimaan sudah ditutup', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+    $service = app(ReceivingService::class);
+    $receipt = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
+
+    Period::factory()->create(['bulan' => 12, 'tahun' => 2026, 'status' => PeriodeStatus::TUTUP]);
+    $this->actingAs($manajer);
+
+    expect(fn () => $service->setujui($receipt, $manajer))
+        ->toThrow(DomainException::class, 'sudah ditutup');
+
+    expect($receipt->fresh()->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+    expect(Batch::query()->count())->toBe(0);
+    expect(Journal::query()->count())->toBe(0);
+});
+
+it('tidak menghitung penerimaan menunggu atau ditolak pada hutang dan laporan pembelian', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $this->actingAs($inventory);
+    $service = app(ReceivingService::class);
+    $pending = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '6', 'no_batch' => 'SAL-LEBIH'])
+    );
+    $ditolak = $service->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, ['qty_diterima' => '7', 'no_batch' => 'SAL-TOLAK'])
+    );
+    $this->actingAs($manajer);
+    $service->tolak($ditolak, 'Salah kirim', $manajer);
+
+    $akuntansi = app(AccountingService::class);
+    $laporan = app(PurchaseReportService::class);
+
+    expect($akuntansi->daftarHutang())->toBe([]);
+    expect($laporan->analisisPo()['total_diterima'])->toBe('0.000');
+    expect($laporan->laporanPo()['total_qty_diterima'])->toBe('0.000');
+    expect($laporan->laporanPo()['rows'][0]['jumlah_penerimaan'])->toBe(0);
+    expect($laporan->purchaseAging()['rows'])->toBe([]);
+    expect(fn () => $akuntansi->catatPembayaran([
+        'id_gr' => $pending->id_gr,
+        'id_kasbank' => CashbankAccount::query()->firstOrFail()->id_kasbank,
+        'tgl' => '2026-12-23',
+        'jumlah' => '100000',
+    ], $manajer))->toThrow(DomainException::class, 'belum disetujui');
+
+    $service->setujui($pending, $manajer);
+
+    expect($akuntansi->daftarHutang())->toHaveCount(1);
+    expect($laporan->analisisPo()['total_diterima'])->toBe('6.000');
+    expect($laporan->laporanPo()['rows'][0]['jumlah_penerimaan'])->toBe(1);
+});
+
+it('meninjau, menolak, dan menyetujui penerimaan lewat layar sesuai peran', function () {
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create(['nama' => 'Chiller Seafood']);
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaForm')
+        ->set('id_po', (string) $po->id_po)
+        ->set('id_warehouse', (string) $warehouse->id_warehouse)
+        ->set('tgl_terima', '2026-12-22')
+        ->set('no_faktur_supplier', 'INV-LEBIH')
+        ->set('suhu_terima', '3.5')
+        ->set('lines.0.qty_diterima', '6')
+        ->assertSee('Menunggu Persetujuan Manajer Accounting')
+        ->set('lines.0.no_batch', 'SAL-LEBIH')
+        ->set('lines.0.tgl_kedaluwarsa', '2026-12-25')
+        ->call('simpan')
+        ->assertHasNoErrors();
+
+    $pending = GoodsReceipt::query()->firstOrFail();
+    expect($pending->status)->toBe(StatusPenerimaan::MENUNGGU_APPROVAL);
+    expect(Batch::query()->count())->toBe(0);
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $pending->id_gr)
+        ->assertDontSee('Setujui & Posting');
+
+    Livewire::actingAs($manajer)
+        ->test(GoodsReceiptManager::class)
+        ->assertSee('Menunggu Persetujuan')
+        ->call('bukaDetail', $pending->id_gr)
+        ->assertSee('Setujui & Posting')
+        ->call('tolak', $pending->id_gr)
+        ->assertHasErrors('alasanPenolakan')
+        ->set('alasanPenolakan', 'Qty tidak sesuai PO')
+        ->call('tolak', $pending->id_gr)
+        ->assertHasNoErrors()
+        ->assertSee('Ditolak');
+
+    expect($pending->fresh()->status)->toBe(StatusPenerimaan::DITOLAK);
+    expect($pending->fresh()->alasan_tolak)->toBe('Qty tidak sesuai PO');
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaForm')
+        ->set('id_po', (string) $po->id_po)
+        ->set('id_warehouse', (string) $warehouse->id_warehouse)
+        ->set('tgl_terima', '2026-12-22')
+        ->set('no_faktur_supplier', 'INV-LEBIH-2')
+        ->set('suhu_terima', '3.5')
+        ->set('lines.0.qty_diterima', '7')
+        ->set('lines.0.no_batch', 'SAL-LEBIH-2')
+        ->set('lines.0.tgl_kedaluwarsa', '2026-12-25')
+        ->call('simpan')
+        ->assertHasNoErrors();
+
+    $kedua = GoodsReceipt::query()->where('no_gr', '!=', $pending->no_gr)->firstOrFail();
+
+    Livewire::actingAs($manajer)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $kedua->id_gr)
+        ->call('setujui', $kedua->id_gr)
+        ->assertHasNoErrors();
+
+    expect($kedua->fresh()->status)->toBe(StatusPenerimaan::SELESAI);
+    expect(Batch::query()->count())->toBe(1);
+    expect($po->fresh()->status)->toBe(StatusPo::SELESAI);
 });
