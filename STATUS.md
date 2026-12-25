@@ -1,6 +1,6 @@
 # Status Proyek SENJU Omakase
 
-Terakhir diperbarui: 24 Desember 2026
+Terakhir diperbarui: 25 Desember 2026
 
 ## Ringkasan modul
 
@@ -179,9 +179,17 @@ Terakhir diperbarui: 24 Desember 2026
 - Test `tests/Feature/LegacyTransactionImportTest.php` (9 test) mencakup periode, jurnal seimbang/negatif/total negatif/pembulatan/total nol/idempoten, penolakan jurnal tidak seimbang/periode tutup/akun belum terpetakan, pemetaan penjualan, saldo awal beserta fallback harga dan anomali, rollback total dokumen saldo awal, pengguna impor tidak valid, dan penundaan saat periode opname tutup.
 - Dokumentasi skema dan hasil migrasi diperbarui di `docs/legacy-sisfokom-schema.md`.
 
+### Profil dan ganti kata sandi mandiri (25 Desember 2026)
+
+- Halaman `/profil` (`App\Livewire\Profil\ProfilManager`) tersedia untuk semua peran dan menampilkan nama, nama pengguna, peran, status, serta formulir ganti kata sandi.
+- `AuthService::ubahKataSandi` memeriksa kata sandi saat ini lewat `Hash::check`, lalu menyimpan hash baru dalam `DB::transaction()`. `password_hash` tetap tidak masuk ke `audit_logs`.
+- Validasi server: kata sandi saat ini wajib, kata sandi baru mengikuti `Password::defaults()` (minimal 10 karakter, huruf besar/kecil, angka), konfirmasi harus cocok, dan kata sandi baru harus berbeda dari kata sandi saat ini.
+- Tautan Profil ditambahkan di sidebar dan blok nama pengguna di header.
+- Test `tests/Feature/ProfilTest.php` (7 test) mencakup akses semua peran, redirect tamu, tautan navigasi, perubahan kata sandi, penolakan kata sandi salah/lemah/sama/konfirmasi beda, dan audit log bebas hash.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 157 passed, 1576 assertions (termasuk `LegacyImportTest` dan `LegacyTransactionImportTest`).
+- `php artisan test --compact`: 164 passed, 1625 assertions (termasuk `LegacyImportTest`, `LegacyTransactionImportTest`, dan `ProfilTest`).
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
 - `./vendor/bin/pint --test`: passed.
@@ -223,4 +231,4 @@ php artisan test
 ## Langkah berikutnya
 
 1. Modul M1–M7 selesai. Tidak ada modul berikutnya dalam ruang lingkup `PRD.md`.
-2. Prioritas tinggi tanpa skema dari `SARAN_PENGEMBANGAN.md` sudah dikerjakan. Sisa saran yang membutuhkan keputusan klien atau perubahan skema belum dikerjakan.
+2. Prioritas tinggi tanpa skema dari `SARAN_PENGEMBANGAN.md` sudah dikerjakan. Prioritas menengah dimulai dengan halaman profil dan ganti kata sandi mandiri; sisa saran menengah/rendah yang membutuhkan keputusan klien atau perubahan skema belum dikerjakan.

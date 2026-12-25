@@ -10,7 +10,7 @@ Bahan utama restoran omakase seperti salmon, tuna, hamachi, dan ikura memiliki u
 
 | Modul | Cakupan |
 |---|---|
-| M1–M2 Fondasi dan master data | Login, 5 peran (Manajer Accounting, Inventory, Purchasing, Sales, Finance), RBAC dua lapis, audit trail, master item, supplier, lokasi simpan, COA, dan periode |
+| M1–M2 Fondasi dan master data | Login, 5 peran (Manajer Accounting, Inventory, Purchasing, Sales, Finance), RBAC dua lapis, audit trail, profil dan ganti kata sandi mandiri, master item, supplier, lokasi simpan, COA, dan periode |
 | M3 Pembelian | Purchase order, penerimaan barang per batch, validasi qty terima, pembaruan harga beli terakhir |
 | M4 Stok | Stok real-time per batch dan lokasi, alokasi FEFO, transfer antar-lokasi, waste dan trimming, opname dengan toleransi dan persetujuan, peringatan kedaluwarsa dan stok minimum |
 | M5 Resep dan penjualan | Resep menu dengan yield, HPP standar dari rata-rata tertimbang batch aktif, penjualan dengan PB1, pemotongan stok FEFO, persetujuan stok kurang, HPP aktual per item penjualan |

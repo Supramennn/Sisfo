@@ -22,6 +22,7 @@ use App\Livewire\Pembelian\ReportPo;
 use App\Livewire\Pembelian\ReportPurchaseAging;
 use App\Livewire\Penjualan\PenjualanManager;
 use App\Livewire\Penjualan\ResepManager;
+use App\Livewire\Profil\ProfilManager;
 use App\Livewire\Stok\OpnameList;
 use App\Livewire\Stok\OpnameManager;
 use App\Livewire\Stok\OpnamePosting;
@@ -59,6 +60,7 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')-
 
 Route::middleware(['auth', 'aktif'])->group(function () {
     Route::get('/dashboard', Dashboard::class)->name('dashboard');
+    Route::get('/profil', ProfilManager::class)->name('profil.index');
 
     Route::get('/master/item', ItemManager::class)
         ->middleware('can:viewAny,'.Item::class)->name('items.index');

@@ -32,6 +32,10 @@
                    class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('dashboard') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
                     Dashboard
                 </a>
+                <a href="{{ route('profil.index') }}"
+                   class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('profil.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">
+                    Profil
+                </a>
 
                 @if(auth()->user()->hasRole(\App\Enums\Peran::PURCHASING))
                     <p class="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-white/55">Purchasing</p>
@@ -211,10 +215,10 @@
                         @click="sidebarOpen = true" aria-label="Buka menu">Menu</button>
                 <div class="flex-1"></div>
                 <div class="flex items-center gap-2 sm:gap-3 text-right min-w-0">
-                    <div class="leading-tight min-w-0 max-w-28 sm:max-w-none">
+                    <a href="{{ route('profil.index') }}" class="leading-tight min-w-0 max-w-28 sm:max-w-none rounded-md hover:underline" title="Buka profil">
                         <p class="text-sm font-semibold text-ink truncate">{{ auth()->user()->nama }}</p>
                         <p class="text-xs text-muted truncate">{{ auth()->user()->role?->nama_role }}</p>
-                    </div>
+                    </a>
                     <form method="POST" action="{{ route('logout') }}" class="shrink-0">
                         @csrf
                         <button type="submit" class="btn-secondary px-3">Keluar</button>

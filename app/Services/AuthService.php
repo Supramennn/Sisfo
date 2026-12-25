@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\User;
+use DomainException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -46,6 +48,15 @@ class AuthService
         Auth::logout();
         request()->session()->invalidate();
         request()->session()->regenerateToken();
+    }
+
+    public function ubahKataSandi(User $user, string $kataSandiSaatIni, string $kataSandiBaru): void
+    {
+        if (! Hash::check($kataSandiSaatIni, $user->password_hash)) {
+            throw new DomainException('Kata sandi saat ini tidak sesuai.');
+        }
+
+        DB::transaction(fn () => $user->forceFill(['password_hash' => $kataSandiBaru])->save());
     }
 
     private function key(string $username, string $ip): string

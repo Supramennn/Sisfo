@@ -2,9 +2,9 @@
 
 Tanggal: 22 Desember 2026
 
-Dasar penilaian: `PRD.md`, `DESIGN.md`, `STATUS.md`, dan kode aplikasi. Modul M1 sampai M7 sudah selesai dan 135 test hijau. Dokumen ini memisahkan temuan yang belum sesuai dengan PRD/DESIGN dari saran pengembangan lanjutan.
+Dasar penilaian: `PRD.md`, `DESIGN.md`, `STATUS.md`, dan kode aplikasi. Modul M1 sampai M7 sudah selesai dan seluruh test hijau. Dokumen ini memisahkan temuan yang belum sesuai dengan PRD/DESIGN dari saran pengembangan lanjutan.
 
-Status 22 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor 7 sudah tersedia script dan runbook, tinggal dipasang cron dan penyimpanan offsite saat deployment. Sisanya belum dikerjakan.
+Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor 7 sudah tersedia script dan runbook, tinggal dipasang cron dan penyimpanan offsite saat deployment; halaman profil dan ganti kata sandi mandiri sudah dikerjakan. Sisanya belum dikerjakan.
 
 ## 1. Kesenjangan terhadap PRD dan DESIGN
 
@@ -25,7 +25,7 @@ Status 22 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor
 ## 2. Saran Fungsional Jangka Pendek
 
 ### Akun dan keamanan
-- Halaman profil dan ganti kata sandi sendiri untuk semua peran. Saat ini hanya Manajer Accounting yang dapat mengubah kata sandi lewat menu pengguna.
+- ~~Halaman profil dan ganti kata sandi sendiri untuk semua peran.~~ Sudah tersedia di `/profil` untuk semua peran dengan verifikasi kata sandi saat ini.
 - Kebijakan kata sandi dan opsi reset oleh admin dengan paksa keluar semua sesi pengguna.
 - Opsional: autentikasi dua faktor untuk peran Finance dan Manajer Accounting.
 
