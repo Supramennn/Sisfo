@@ -1,6 +1,6 @@
 # Status Proyek SENJU Omakase
 
-Terakhir diperbarui: 25 Desember 2026
+Terakhir diperbarui: 26 Desember 2026
 
 ## Ringkasan modul
 
@@ -198,11 +198,20 @@ Terakhir diperbarui: 25 Desember 2026
 - Layar `/penjualan/koreksi` (`App\Livewire\Penjualan\KoreksiPenjualan`, policy `SaleReturnPolicy`): daftar penjualan selesai, sisa qty per item, void penuh atau retur sebagian dengan alasan wajib, riwayat koreksi; Sales tidak melihat HPP/biaya.
 - Test `tests/Feature/KoreksiPenjualanTest.php` (10 test, 238 assertion) mencakup void penuh, retur bertahap lintas batch, penolakan retur berlebih/void setelah retur/alasan kosong/status belum selesai, RBAC dan periode, multi-kategori, rollback gagal posting, data legacy tanpa item/mutasi, serta layar Livewire.
 
+### Rekomendasi lanjutan: persetujuan penerimaan, jurnal penutup, bukti, notifikasi, CI (26 Desember 2026)
+
+- Persetujuan qty terima melebihi sisa PO (1A): migrasi `2026_12_26_000001_add_receipt_approval_columns.php` menambah kolom persetujuan pada `goods_receipts`. `ReceivingService::simpanPenerimaan` menyimpan penerimaan yang melebihi sisa PO dengan status `MENUNGGU_APPROVAL` tanpa mengubah stok, batch, jurnal, harga beli terakhir, maupun status PO. Persetujuan Manajer Accounting memposting penerimaan; penolakan wajib alasan dan tidak mengubah data.
+- Jurnal penutup dan jurnal balik periode (2A): `AccountingService` membuat jurnal penutup otomatis yang seimbang (saldo laba rugi ke Laba Ditahan lewat `journal_mappings`) saat periode ditutup, serta jurnal balik otomatis dengan alasan wajib saat dibuka kembali. Hanya Manajer Accounting yang dapat menutup/membuka periode. Laporan laba rugi mengecualikan jurnal penutup/balik, sedangkan neraca memasukkannya.
+- Bukti penerimaan privat (3A): migrasi `2026_12_26_000002_add_evidence_columns_to_goods_receipts.php`, `ReceiptEvidenceService`, `GoodsReceiptEvidenceController`, route `pembelian.penerimaan.bukti`, dan policy `lihatBukti`/`unggahBukti`/`hapusBukti`. Satu berkas opsional per penerimaan (PDF/JPG/PNG, maks 5 MB) disimpan di disk privat; unggah/hapus hanya Inventory, lihat/unduh untuk Inventory, Purchasing, Finance, dan Manajer Accounting.
+- Notifikasi dalam aplikasi (4A): migrasi `2026_12_26_000003_create_notifications_table.php`, kelas `NotifikasiSistem`, `NotifikasiService`, dan command terjadwal `senju:notifikasi-peringatan` (per jam, tanpa tumpang tindih). Notifikasi persetujuan penerimaan/opname dikirim ke Manajer Accounting aktif, penjualan `MENUNGGU_STOK` ke Inventory aktif, peringatan kedaluwarsa/stok minimum harian ke Inventory dan Purchasing, serta laporan siap/gagal ke pemilik ekspor tanpa menghapus notifikasi cache. Komponen `NotifikasiBell` di header menampilkan jumlah belum dibaca, daftar, tandai baca/semua, dan navigasi; akses data dibatasi per pengguna.
+- CI (5A): `.github/workflows/ci.yml` menjalankan `php artisan test`, `./vendor/bin/pint --test`, dan `npm run build` pada setiap push dan pull request dengan layanan MySQL 8 dan Redis 7.
+
 ## Verifikasi terakhir
 
-- `php artisan test --compact`: 174 passed, 1863 assertions (termasuk `LegacyImportTest`, `LegacyTransactionImportTest`, `ProfilTest`, dan `KoreksiPenjualanTest`).
+- `php artisan test --compact`: 197 passed, 2153 assertions (26 Desember 2026), termasuk `GoodsReceiptTest`, `CoaPeriodTest`, `KoreksiPenjualanTest`, `ProfilTest`, dan `NotifikasiTest`.
   - M7: `LaporanTest` 7 (laba rugi, neraca seimbang, kartu stok berjalan, HPP per menu, RBAC, ekspor Excel/PDF + unduhan, antrean); `RbacTest` diperbarui untuk `/laporan` dan menu Laporan.
   - Pasca-M7: test KPI dashboard di `LaporanTest`, test penolakan suhu terima di `GoodsReceiptTest`, test dialog dan alasan buka kembali periode di `CoaPeriodTest`, test login Sales di `AuthTest`.
+  - Rekomendasi 1A–4A: test persetujuan penerimaan/bukti di `GoodsReceiptTest`, jurnal penutup/balik di `CoaPeriodTest`, dan notifikasi serta isolasi pengguna di `NotifikasiTest`.
 - `./vendor/bin/pint --test`: passed.
 - `npm run build`: sukses.
 - Seeder diuji idempoten lewat `SeederTest` (3 menu, 7 baris resep, 5 pengguna, 2 akun kas/bank).
@@ -217,6 +226,7 @@ php artisan migrate --seed
 npm install && npm run dev
 php artisan serve
 php artisan queue:work
+php artisan schedule:work   # notifikasi peringatan stok terjadwal
 php artisan test
 ./vendor/bin/pint
 ```
@@ -228,10 +238,12 @@ php artisan test
 - `journals`, `journal_lines`, dan `payments` yang sudah diposting tidak dapat diubah atau dihapus; koreksi hanya melalui jurnal balik.
 - Penjualan memotong stok dari lokasi sesuai jenis menu (`config/senju.php`: `warehouse_penjualan`), yaitu Kitchen untuk paket/a la carte dan Bar untuk minuman.
 - HPP standar resep memakai presisi penuh saat dihitung, tampilan qty dibulatkan maksimal 3 desimal dan rupiah dibulatkan ke rupiah penuh sesuai `DESIGN.md` A7.
-- Test otomatis memakai SQLite in-memory; lingkungan lokal memakai MySQL `senju_omakase` dan cache/queue database; target produksi tetap MySQL 8 dan Redis.
+- Test lokal default memakai SQLite in-memory; CI menjalankan test pada MySQL 8 dan Redis; lingkungan lokal memakai MySQL `senju_omakase` dan cache/queue database; target produksi tetap MySQL 8 dan Redis.
 - Stok tidak pernah dibuat negatif. Selisih opname di atas toleransi tidak mengubah stok sampai disetujui Manajer Accounting.
 - Transaksi terposting tidak dapat dihapus. Koreksi dilakukan lewat dokumen atau jurnal balik.
-- Neraca menghitung seluruh saldo kumulatif sampai akhir periode. Karena belum ada jurnal penutup, laba/rugi kumulatif disajikan sebagai baris "Laba Berjalan (Belum Ditutup)" di ekuitas agar persamaan akuntansi tetap seimbang.
+- Neraca menghitung seluruh saldo kumulatif sampai akhir periode; laba/rugi periode yang belum ditutup disajikan sebagai baris "Laba Berjalan (Belum Ditutup)" di ekuitas agar persamaan akuntansi tetap seimbang. Periode yang sudah ditutup memindahkan laba rugi ke Laba Ditahan lewat jurnal penutup otomatis.
+- Penerimaan melebihi sisa PO berstatus `MENUNGGU_APPROVAL` sampai disetujui Manajer Accounting; bukti penerimaan disimpan di disk privat (`senju.bukti_penerimaan_disk`) dengan batas ukuran dan tipe di `config/senju.php`.
+- Notifikasi dalam aplikasi disimpan di tabel `notifications` dan dibatasi per pengguna. Peringatan kedaluwarsa/stok minimum membutuhkan scheduler berjalan (`php artisan schedule:work` atau cron `schedule:run`).
 - Laporan HPP per menu memakai HPP aktual tersimpan di `sale_items` dari alokasi FEFO, sehingga totalnya sama dengan `SalesService::hppPeriode` dan beban HPP di jurnal.
 - Ekspor laporan tidak menambah tabel baru: metadata notifikasi disimpan di cache dan berkas disimpan di disk lokal. Worker queue (`php artisan queue:work`) diperlukan untuk memproses ekspor pada konfigurasi non-sync.
 - Paket `barryvdh/laravel-dompdf` dan `maatwebsite/excel` ditambahkan sesuai stack proposal untuk ekspor PDF/Excel.
@@ -243,5 +255,5 @@ php artisan test
 ## Langkah berikutnya
 
 1. Modul M1–M7 selesai. Tidak ada modul berikutnya dalam ruang lingkup `PRD.md`.
-2. Prioritas tinggi tanpa skema dari `SARAN_PENGEMBANGAN.md` sudah dikerjakan. Prioritas menengah dimulai dengan halaman profil, ganti kata sandi mandiri, dan koreksi penjualan; sisa saran menengah/rendah yang membutuhkan keputusan klien atau perubahan skema belum dikerjakan.
-3. Menunggu keputusan pemilik proyek untuk opsi: persetujuan qty terima melebihi PO, jurnal penutup periode, unggah bukti faktur/penerimaan, notifikasi dalam aplikasi, dan pipeline CI.
+2. Rekomendasi yang disetujui pemilik proyek (1A persetujuan qty terima melebihi PO, 2A jurnal penutup/balik otomatis, 3A bukti penerimaan privat, 4A notifikasi dalam aplikasi, 5A CI MySQL 8 + Redis) sudah dikerjakan.
+3. Sisa saran menengah/rendah di `SARAN_PENGEMBANGAN.md` yang membutuhkan keputusan klien atau perubahan skema (retur supplier, pembatalan pembayaran, impor Excel, dll.) belum dikerjakan.

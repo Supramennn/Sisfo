@@ -4,7 +4,7 @@ Tanggal: 22 Desember 2026
 
 Dasar penilaian: `PRD.md`, `DESIGN.md`, `STATUS.md`, dan kode aplikasi. Modul M1 sampai M7 sudah selesai dan seluruh test hijau. Dokumen ini memisahkan temuan yang belum sesuai dengan PRD/DESIGN dari saran pengembangan lanjutan.
 
-Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor 7 sudah tersedia script dan runbook, tinggal dipasang cron dan penyimpanan offsite saat deployment; halaman profil, ganti kata sandi mandiri, dan koreksi penjualan (void penuh/retur sebagian) sudah dikerjakan; retur supplier dan pembatalan pembayaran masih terpisah. Sisanya belum dikerjakan.
+Status 26 Desember 2026: temuan nomor 1 (persetujuan penerimaan melebihi sisa PO), 2, 3 (jurnal penutup dan jurnal balik otomatis), 4, dan 5 sudah dikerjakan; temuan nomor 7 sudah tersedia script dan runbook, tinggal dipasang cron dan penyimpanan offsite saat deployment; halaman profil, ganti kata sandi mandiri, koreksi penjualan (void penuh/retur sebagian), bukti penerimaan privat, notifikasi dalam aplikasi, dan pipeline CI MySQL 8 + Redis sudah dikerjakan; retur supplier, pembatalan pembayaran, dan pengiriman notifikasi lewat email/WhatsApp masih terpisah. Sisanya belum dikerjakan.
 
 ## 1. Kesenjangan terhadap PRD dan DESIGN
 
@@ -36,8 +36,8 @@ Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor
 - Sinkronisasi jurnal balik manual terhadap `payments` dan `status_bayar` agar pembayaran yang dikoreksi tidak menyisakan status lunas palsu.
 
 ### Bukti dan notifikasi
-- Unggah foto atau scan faktur supplier dan bukti penerimaan pada dokumen penerimaan.
-- Notifikasi kedaluwarsa, stok di bawah minimum, persetujuan opname/penjualan tertunda, dan ekspor laporan siap. Bisa bertahap: notifikasi dalam aplikasi, lalu email atau WhatsApp.
+- ~~Unggah foto atau scan faktur supplier dan bukti penerimaan pada dokumen penerimaan.~~ Sudah tersedia satu berkas bukti opsional per penerimaan (PDF/JPG/PNG, maks 5 MB) di disk privat.
+- ~~Notifikasi kedaluwarsa, stok di bawah minimum, persetujuan opname/penjualan tertunda, dan ekspor laporan siap. Bisa bertahap: notifikasi dalam aplikasi, lalu email atau WhatsApp.~~ Notifikasi dalam aplikasi sudah tersedia (termasuk persetujuan penerimaan melebihi sisa PO); email/WhatsApp belum.
 - Antrean tindak lanjut batch mendekati kedaluwarsa dengan tombol cepat "catat waste" dari daftar peringatan.
 
 ### Gudang dan pembelian
@@ -62,8 +62,8 @@ Status 25 Desember 2026: temuan nomor 2, 4, dan 5 sudah dikerjakan; temuan nomor
 ## 3. Saran Teknis dan Operasional
 
 ### Pengujian dan CI
-- Pipeline CI (misalnya GitHub Actions) yang menjalankan `php artisan test`, `./vendor/bin/pint --test`, dan `npm run build` di setiap push.
-- Test integrasi pada MySQL 8, bukan hanya SQLite, untuk memastikan tipe `DECIMAL`, indeks, dan constraint berjalan sama dengan produksi.
+- ~~Pipeline CI (misalnya GitHub Actions) yang menjalankan `php artisan test`, `./vendor/bin/pint --test`, dan `npm run build` di setiap push.~~ Sudah tersedia di `.github/workflows/ci.yml`.
+- ~~Test integrasi pada MySQL 8, bukan hanya SQLite, untuk memastikan tipe `DECIMAL`, indeks, dan constraint berjalan sama dengan produksi.~~ CI menjalankan seluruh test pada MySQL 8 dengan cache Redis.
 - Static analysis (Larastan/PHPStan) dan laporan coverage.
 - Smoke test browser untuk alur utama: login, terima barang, jual, jurnal, laporan.
 - Test konkurensi untuk alokasi FEFO dan pembayaran bersamaan.
