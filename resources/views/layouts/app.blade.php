@@ -228,6 +228,7 @@
                         @click="sidebarOpen = true" aria-label="Buka menu">Menu</button>
                 <div class="flex-1"></div>
                 <div class="flex items-center gap-2 sm:gap-3 text-right min-w-0">
+                    <livewire:notifikasi.notifikasi-bell />
                     <a href="{{ route('profil.index') }}" class="leading-tight min-w-0 max-w-28 sm:max-w-none rounded-md hover:underline" title="Buka profil">
                         <p class="text-sm font-semibold text-ink truncate">{{ auth()->user()->nama }}</p>
                         <p class="text-xs text-muted truncate">{{ auth()->user()->role?->nama_role }}</p>

@@ -16,6 +16,7 @@ use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Notifications\NotifikasiSistem;
 use App\Support\Desimal;
 use App\Support\Format;
 use App\Support\NomorDokumen;
@@ -29,7 +30,10 @@ use InvalidArgumentException;
 
 class SalesService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly NotifikasiService $notifikasi,
+    ) {}
 
     /**
      * @param  array<int, array<string, mixed>>  $items
@@ -102,6 +106,17 @@ class SalesService
                 $sale->load('items.menu.recipes.item');
                 $hppPerKategori = $this->postingStok($sale, $pada);
                 $this->catatJurnalPenjualan($sale, $hppPerKategori);
+            } else {
+                $this->notifikasi->kirimKePeran(
+                    Peran::INVENTORY,
+                    new NotifikasiSistem(
+                        'persetujuan-stok-penjualan:'.$sale->id_sale,
+                        'persetujuan_penjualan',
+                        'Penjualan menunggu persetujuan stok',
+                        "Penjualan {$sale->no_sale} menunggu persetujuan stok Inventory.",
+                        route('penjualan.index', absolute: false),
+                    ),
+                );
             }
 
             return $sale->fresh(['user', 'items.menu']);

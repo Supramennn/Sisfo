@@ -10,6 +10,7 @@ use App\Models\Item;
 use App\Models\Opname;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Notifications\NotifikasiSistem;
 use App\Support\Desimal;
 use App\Support\NomorDokumen;
 use App\Support\Uang;
@@ -22,7 +23,10 @@ use InvalidArgumentException;
 
 class OpnameService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly NotifikasiService $notifikasi,
+    ) {}
 
     /**
      * Snapshot qty sistem diambil saat sesi dibuat agar angka pembanding tidak bergeser selama hitung fisik.
@@ -161,6 +165,17 @@ class OpnameService
                     'id_approver' => null,
                     'tgl_posting' => null,
                 ]);
+
+                $this->notifikasi->kirimKePeran(
+                    Peran::MANAJER_AKUNTANSI,
+                    new NotifikasiSistem(
+                        'persetujuan-opname:'.$data->id_opname,
+                        'persetujuan_opname',
+                        'Opname menunggu persetujuan',
+                        "Opname {$data->no_opname} memiliki selisih di atas toleransi dan menunggu persetujuan Manajer Accounting.",
+                        route('stok.opname-posting', absolute: false),
+                    ),
+                );
 
                 return $data->fresh(['warehouse', 'user', 'items.item']);
             }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Jobs\GenerateLaporanExport;
 use App\Models\Period;
+use App\Notifications\NotifikasiSistem;
 use App\Support\Format;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -14,6 +15,8 @@ class LaporanEksporService
     private const JENIS = ['laba_rugi', 'neraca', 'kartu_stok', 'hpp_menu'];
 
     private const FORMAT = ['xlsx', 'pdf'];
+
+    public function __construct(private readonly NotifikasiService $notifikasi) {}
 
     /**
      * @param  array{id_periode: int, id_item?: int|null, id_warehouse?: int|null}  $parameter
@@ -65,6 +68,7 @@ class LaporanEksporService
     {
         $daftar = $this->notifikasi($idUser);
         $ketemu = false;
+        $label = $namaBerkas;
 
         foreach ($daftar as &$item) {
             if (($item['token'] ?? null) === $token) {
@@ -72,6 +76,7 @@ class LaporanEksporService
                 $item['berkas'] = $berkas;
                 $item['nama_berkas'] = $namaBerkas;
                 $item['pesan'] = 'Laporan siap diunduh.';
+                $label = (string) ($item['label'] ?? $namaBerkas);
                 $ketemu = true;
 
                 break;
@@ -94,6 +99,18 @@ class LaporanEksporService
         }
 
         $this->simpan($idUser, $daftar);
+
+        $this->notifikasi->kirimKePengguna(
+            $idUser,
+            new NotifikasiSistem(
+                'laporan-siap:'.$token,
+                'laporan_siap',
+                'Laporan siap diunduh',
+                "{$label} siap diunduh.",
+                route('laporan.index', absolute: false),
+            ),
+            true,
+        );
     }
 
     public function tandaiGagal(int $idUser, string $token, string $pesan): void
@@ -111,6 +128,18 @@ class LaporanEksporService
         unset($item);
 
         $this->simpan($idUser, $daftar);
+
+        $this->notifikasi->kirimKePengguna(
+            $idUser,
+            new NotifikasiSistem(
+                'laporan-gagal:'.$token,
+                'laporan_gagal',
+                'Laporan gagal dibuat',
+                $pesan,
+                route('laporan.index', absolute: false),
+            ),
+            true,
+        );
     }
 
     /**

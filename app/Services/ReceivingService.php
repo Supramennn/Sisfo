@@ -18,6 +18,7 @@ use App\Models\PurchaseOrder;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Notifications\NotifikasiSistem;
 use App\Support\Desimal;
 use App\Support\Format;
 use App\Support\NomorDokumen;
@@ -31,6 +32,8 @@ use InvalidArgumentException;
 
 class ReceivingService
 {
+    public function __construct(private readonly NotifikasiService $notifikasi) {}
+
     /**
      * Sisa PO hanya menghitung penerimaan berstatus SELESAI; penerimaan yang
      * menunggu persetujuan atau ditolak belum mengubah stok maupun status PO.
@@ -233,6 +236,17 @@ class ReceivingService
             }
 
             if ($perluApproval) {
+                $this->notifikasi->kirimKePeran(
+                    Peran::MANAJER_AKUNTANSI,
+                    new NotifikasiSistem(
+                        'persetujuan-penerimaan:'.$receipt->id_gr,
+                        'persetujuan_penerimaan',
+                        'Penerimaan menunggu persetujuan',
+                        "Penerimaan {$receipt->no_gr} melebihi sisa PO dan menunggu persetujuan Manajer Accounting.",
+                        route('pembelian.penerimaan', absolute: false),
+                    ),
+                );
+
                 return $receipt->fresh(['po', 'warehouse', 'user', 'items.item', 'items.batches', 'approver']);
             }
 
