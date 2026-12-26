@@ -23,9 +23,13 @@ use App\Models\Warehouse;
 use App\Services\AccountingService;
 use App\Services\PurchaseReportService;
 use App\Services\PurchasingService;
+use App\Services\ReceiptEvidenceService;
 use App\Services\ReceivingService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 function m3PoSiapTerima(User $purchasing, array $itemAtribut = [], array $baris = [], array $data = []): array
@@ -71,6 +75,16 @@ function m3PayloadTerima(PurchaseOrder $po, Warehouse $warehouse, Item $item, ar
             'alasan_tolak' => '',
         ], $line)],
     ], $data);
+}
+
+function m3BuatPenerimaan(User $purchasing, User $inventory): GoodsReceipt
+{
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+
+    return app(ReceivingService::class)->simpanPenerimaan(
+        m3PayloadTerima($po, $warehouse, $item, [], ['id_user' => $inventory->id_user])
+    );
 }
 
 it('mencatat penerimaan sebagian, batch, saldo, kartu stok, dan status SEBAGIAN', function () {
@@ -873,4 +887,190 @@ it('meninjau, menolak, dan menyetujui penerimaan lewat layar sesuai peran', func
     expect($kedua->fresh()->status)->toBe(StatusPenerimaan::SELESAI);
     expect(Batch::query()->count())->toBe(1);
     expect($po->fresh()->status)->toBe(StatusPo::SELESAI);
+});
+
+it('menyimpan penerimaan dengan bukti opsional ke penyimpanan privat', function () {
+    Storage::fake('local');
+    config(['senju.bukti_penerimaan_disk' => 'local']);
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    [$po, $item] = m3PoSiapTerima($purchasing);
+    $warehouse = Warehouse::factory()->create();
+    $isiPdf = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaForm')
+        ->set('id_po', (string) $po->id_po)
+        ->set('id_warehouse', (string) $warehouse->id_warehouse)
+        ->set('tgl_terima', '2026-12-22')
+        ->set('no_faktur_supplier', 'INV-BUKTI')
+        ->set('suhu_terima', '3.5')
+        ->set('lines.0.qty_diterima', '2')
+        ->set('lines.0.no_batch', 'SAL-BUKTI')
+        ->set('lines.0.tgl_kedaluwarsa', '2026-12-25')
+        ->set('bukti', UploadedFile::fake()->createWithContent('faktur-supplier.pdf', $isiPdf))
+        ->call('simpan')
+        ->assertHasNoErrors();
+
+    $receipt = GoodsReceipt::query()->firstOrFail();
+    expect($receipt->bukti_path)->toStartWith('bukti-penerimaan/');
+    expect($receipt->bukti_nama_asli)->toBe('faktur-supplier.pdf');
+    expect($receipt->bukti_mime)->toBe('application/pdf');
+    expect($receipt->bukti_ukuran)->toBe(strlen($isiPdf));
+    Storage::disk('local')->assertExists($receipt->bukti_path);
+    expect(Storage::disk('local')->get($receipt->bukti_path))->toBe($isiPdf);
+});
+
+it('mengganti dan menghapus bukti penerimaan lewat detail', function () {
+    Storage::fake('local');
+    config(['senju.bukti_penerimaan_disk' => 'local']);
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $this->actingAs($inventory);
+    $receipt = m3BuatPenerimaan($purchasing, $inventory);
+    expect($receipt->bukti_path)->toBeNull();
+
+    $layar = Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $receipt->id_gr)
+        ->assertSee('Belum ada bukti penerimaan yang diunggah.')
+        ->set('buktiDetail', UploadedFile::fake()->createWithContent('faktur-lama.pdf', "%PDF-1.4\nlama"))
+        ->call('simpanBuktiDetail')
+        ->assertHasNoErrors()
+        ->assertSee('faktur-lama.pdf')
+        ->assertSee('Unduh Bukti');
+
+    $pathLama = $receipt->fresh()->bukti_path;
+    expect($pathLama)->not->toBeNull();
+    Storage::disk('local')->assertExists($pathLama);
+
+    $layar->set('buktiDetail', UploadedFile::fake()->createWithContent('faktur-baru.pdf', "%PDF-1.4\nbaru"))
+        ->call('simpanBuktiDetail')
+        ->assertHasNoErrors()
+        ->assertSee('faktur-baru.pdf');
+
+    $setelahGanti = $receipt->fresh();
+    expect($setelahGanti->bukti_path)->not->toBe($pathLama);
+    expect($setelahGanti->bukti_nama_asli)->toBe('faktur-baru.pdf');
+    Storage::disk('local')->assertMissing($pathLama);
+    Storage::disk('local')->assertExists($setelahGanti->bukti_path);
+
+    $layar->call('hapusBuktiDetail')
+        ->assertHasNoErrors()
+        ->assertSee('Belum ada bukti penerimaan yang diunggah.');
+
+    expect($receipt->fresh()->bukti_path)->toBeNull();
+    expect($receipt->fresh()->bukti_nama_asli)->toBeNull();
+    expect($receipt->fresh()->bukti_mime)->toBeNull();
+    expect($receipt->fresh()->bukti_ukuran)->toBeNull();
+    Storage::disk('local')->assertMissing($setelahGanti->bukti_path);
+});
+
+it('menolak bukti penerimaan dengan format atau ukuran tidak valid di server', function () {
+    Storage::fake('local');
+    config(['senju.bukti_penerimaan_disk' => 'local']);
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $this->actingAs($inventory);
+    $receipt = m3BuatPenerimaan($purchasing, $inventory);
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $receipt->id_gr)
+        ->set('buktiDetail', UploadedFile::fake()->createWithContent('bukti.txt', 'teks biasa'))
+        ->call('simpanBuktiDetail')
+        ->assertHasErrors('buktiDetail')
+        ->assertSee('PDF, JPG, atau PNG');
+
+    Livewire::actingAs($inventory)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $receipt->id_gr)
+        ->set('buktiDetail', UploadedFile::fake()->create('bukti-besar.pdf', 5121, 'application/pdf'))
+        ->call('simpanBuktiDetail')
+        ->assertHasErrors('buktiDetail')
+        ->assertSee('maksimal 5120 KB');
+
+    expect($receipt->fresh()->bukti_path)->toBeNull();
+    expect(Storage::disk('local')->allFiles('bukti-penerimaan'))->toBe([]);
+
+    $service = app(ReceiptEvidenceService::class);
+    expect(fn () => $service->simpanBukti(
+        $receipt,
+        UploadedFile::fake()->create('skrip.php', 1, 'application/x-httpd-php'),
+        $inventory,
+    ))->toThrow(InvalidArgumentException::class);
+});
+
+it('membatasi unggah, ganti, dan hapus bukti penerimaan hanya untuk Inventory', function () {
+    Storage::fake('local');
+    config(['senju.bukti_penerimaan_disk' => 'local']);
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $finance = buatPengguna(Peran::FINANCE);
+    $this->actingAs($inventory);
+    $receipt = m3BuatPenerimaan($purchasing, $inventory);
+    $service = app(ReceiptEvidenceService::class);
+    $berkas = UploadedFile::fake()->createWithContent('faktur.pdf', "%PDF-1.4\nisi");
+    $service->simpanBukti($receipt, $berkas, $inventory);
+
+    expect(fn () => $service->simpanBukti($receipt, $berkas, $finance))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => $service->hapusBukti($receipt, $purchasing))
+        ->toThrow(AuthorizationException::class);
+
+    Livewire::actingAs($finance)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $receipt->id_gr)
+        ->assertSee('Unduh Bukti')
+        ->assertDontSee('Unggah bukti penerimaan')
+        ->assertDontSee('Hapus Bukti')
+        ->set('buktiDetail', UploadedFile::fake()->createWithContent('faktur-lain.pdf', "%PDF-1.4\nlain"))
+        ->call('simpanBuktiDetail')
+        ->assertForbidden();
+
+    Livewire::actingAs($purchasing)
+        ->test(GoodsReceiptManager::class)
+        ->call('bukaDetail', $receipt->id_gr)
+        ->assertDontSee('Unggah bukti penerimaan')
+        ->call('hapusBuktiDetail')
+        ->assertForbidden();
+
+    expect($receipt->fresh()->bukti_nama_asli)->toBe('faktur.pdf');
+});
+
+it('mengunduh bukti penerimaan hanya untuk peran berwenang dan berkas yang ada', function () {
+    Storage::fake('local');
+    config(['senju.bukti_penerimaan_disk' => 'local']);
+    $purchasing = buatPengguna(Peran::PURCHASING);
+    $inventory = buatPengguna(Peran::INVENTORY);
+    $finance = buatPengguna(Peran::FINANCE);
+    $manajer = buatPengguna(Peran::MANAJER_AKUNTANSI);
+    $sales = buatPengguna(Peran::SALES);
+    $this->actingAs($inventory);
+    $receipt = m3BuatPenerimaan($purchasing, $inventory);
+    Auth::logout();
+
+    $url = route('pembelian.penerimaan.bukti', $receipt);
+    $this->get($url)->assertRedirect(route('login'));
+
+    $this->actingAs($inventory)->get($url)->assertNotFound();
+
+    app(ReceiptEvidenceService::class)->simpanBukti(
+        $receipt,
+        UploadedFile::fake()->createWithContent('faktur-supplier.pdf', "%PDF-1.4\nisi"),
+        $inventory,
+    );
+
+    foreach ([$inventory, $purchasing, $finance, $manajer] as $peran) {
+        $response = $this->actingAs($peran)->get($url);
+        $response->assertOk();
+        expect((string) $response->headers->get('content-disposition'))->toContain('faktur-supplier.pdf');
+    }
+
+    $this->actingAs($sales)->get($url)->assertForbidden();
+
+    $path = $receipt->fresh()->bukti_path;
+    Storage::disk('local')->delete($path);
+    $this->actingAs($inventory)->get($url)->assertNotFound();
 });

@@ -8,21 +8,24 @@ use App\Livewire\Concerns\PaginasiSenju;
 use App\Models\GoodsReceipt;
 use App\Models\PurchaseOrder;
 use App\Models\Warehouse;
+use App\Services\ReceiptEvidenceService;
 use App\Services\ReceivingService;
 use App\Support\Uang;
 use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
 class GoodsReceiptManager extends Component
 {
-    use PaginasiSenju, WithPagination;
+    use PaginasiSenju, WithFileUploads, WithPagination;
 
     public string $search = '';
 
@@ -43,9 +46,13 @@ class GoodsReceiptManager extends Component
      */
     public array $lines = [];
 
+    public $bukti = null;
+
     public ?int $detailId = null;
 
     public string $alasanPenolakan = '';
+
+    public $buktiDetail = null;
 
     public function mount(): void
     {
@@ -175,19 +182,31 @@ class GoodsReceiptManager extends Component
         }
 
         try {
-            $receipt = $service->simpanPenerimaan([
-                'id_po' => $this->id_po,
-                'id_warehouse' => $this->id_warehouse,
-                'tgl_terima' => $this->tgl_terima,
-                'no_faktur_supplier' => $this->no_faktur_supplier,
-                'suhu_terima' => $this->suhu_terima,
-                'items' => $this->lines,
-            ]);
+            // Penerimaan dan bukti disimpan dalam satu transaksi: bila bukti gagal
+            // disimpan, stok, jurnal, dan audit penerimaan ikut dibatalkan.
+            $receipt = DB::transaction(function () use ($service) {
+                $receipt = $service->simpanPenerimaan([
+                    'id_po' => $this->id_po,
+                    'id_warehouse' => $this->id_warehouse,
+                    'tgl_terima' => $this->tgl_terima,
+                    'no_faktur_supplier' => $this->no_faktur_supplier,
+                    'suhu_terima' => $this->suhu_terima,
+                    'items' => $this->lines,
+                ]);
+
+                if ($this->bukti) {
+                    app(ReceiptEvidenceService::class)->simpanBukti($receipt, $this->bukti, auth()->user());
+                }
+
+                return $receipt;
+            });
+
+            $catatanBukti = $this->bukti ? ' Bukti penerimaan tersimpan.' : '';
 
             if ($receipt->status === StatusPenerimaan::MENUNGGU_APPROVAL) {
-                session()->flash('status', "Penerimaan {$receipt->no_gr} disimpan dan menunggu persetujuan Manajer Accounting. Stok, batch, jurnal, dan harga beli terakhir belum berubah.");
+                session()->flash('status', "Penerimaan {$receipt->no_gr} disimpan dan menunggu persetujuan Manajer Accounting. Stok, batch, jurnal, dan harga beli terakhir belum berubah.{$catatanBukti}");
             } else {
-                session()->flash('status', "Penerimaan {$receipt->no_gr} tersimpan. Stok dan harga beli terakhir diperbarui.");
+                session()->flash('status', "Penerimaan {$receipt->no_gr} tersimpan. Stok dan harga beli terakhir diperbarui.{$catatanBukti}");
             }
             $this->resetForm();
         } catch (DomainException|InvalidArgumentException $e) {
@@ -200,7 +219,10 @@ class GoodsReceiptManager extends Component
      */
     public function rules(): array
     {
+        $evidence = app(ReceiptEvidenceService::class);
+
         return [
+            'bukti' => array_merge(['nullable'], $evidence->aturan()),
             'id_po' => ['required', 'integer', Rule::exists('purchase_orders', 'id_po')],
             'id_warehouse' => ['required', 'integer', Rule::exists('warehouses', 'id_warehouse')->whereNull('deleted_at')],
             'tgl_terima' => ['required', 'date'],
@@ -221,7 +243,7 @@ class GoodsReceiptManager extends Component
      */
     protected function messages(): array
     {
-        return [
+        return array_merge([
             'id_po.required' => 'PO wajib dipilih.',
             'id_po.exists' => 'PO tidak ditemukan.',
             'id_warehouse.required' => 'Lokasi simpan wajib dipilih.',
@@ -241,7 +263,7 @@ class GoodsReceiptManager extends Component
             'lines.*.no_batch.max' => 'No. batch maksimal 80 karakter.',
             'lines.*.tgl_kedaluwarsa.date' => 'Tanggal kedaluwarsa tidak valid.',
             'lines.*.alasan_tolak.max' => 'Alasan penolakan maksimal 255 karakter.',
-        ];
+        ], app(ReceiptEvidenceService::class)->pesan('bukti'));
     }
 
     public function suhuMelebihiBatas(): bool
@@ -263,13 +285,46 @@ class GoodsReceiptManager extends Component
 
         $this->detailId = $id;
         $this->alasanPenolakan = '';
-        $this->resetValidation(['approval', 'alasanPenolakan']);
+        $this->buktiDetail = null;
+        $this->resetValidation(['approval', 'alasanPenolakan', 'buktiDetail']);
     }
 
     public function tutupDetail(): void
     {
-        $this->reset(['detailId', 'alasanPenolakan']);
-        $this->resetValidation(['approval', 'alasanPenolakan']);
+        $this->reset(['detailId', 'alasanPenolakan', 'buktiDetail']);
+        $this->resetValidation(['approval', 'alasanPenolakan', 'buktiDetail']);
+    }
+
+    public function simpanBuktiDetail(ReceiptEvidenceService $service): void
+    {
+        $receipt = GoodsReceipt::query()->findOrFail((int) $this->detailId);
+        Gate::authorize('unggahBukti', $receipt);
+
+        $this->validate([
+            'buktiDetail' => array_merge(['required'], $service->aturan()),
+        ], $service->pesan('buktiDetail'));
+
+        try {
+            $service->simpanBukti($receipt, $this->buktiDetail, auth()->user());
+            $this->reset('buktiDetail');
+            session()->flash('status', "Bukti penerimaan {$receipt->no_gr} tersimpan.");
+        } catch (DomainException|InvalidArgumentException $e) {
+            $this->addError('buktiDetail', $e->getMessage());
+        }
+    }
+
+    public function hapusBuktiDetail(ReceiptEvidenceService $service): void
+    {
+        $receipt = GoodsReceipt::query()->findOrFail((int) $this->detailId);
+        Gate::authorize('hapusBukti', $receipt);
+
+        try {
+            $service->hapusBukti($receipt, auth()->user());
+            $this->reset('buktiDetail');
+            session()->flash('status', "Bukti penerimaan {$receipt->no_gr} dihapus.");
+        } catch (DomainException|InvalidArgumentException $e) {
+            $this->addError('buktiDetail', $e->getMessage());
+        }
     }
 
     public function setujui(int $id, ReceivingService $service): void
@@ -351,7 +406,7 @@ class GoodsReceiptManager extends Component
 
     private function resetForm(): void
     {
-        $this->reset(['formOpen', 'id_po', 'id_warehouse', 'tgl_terima', 'no_faktur_supplier', 'suhu_terima', 'lines']);
+        $this->reset(['formOpen', 'id_po', 'id_warehouse', 'tgl_terima', 'no_faktur_supplier', 'suhu_terima', 'lines', 'bukti']);
         $this->resetValidation();
     }
 

@@ -11,7 +11,12 @@ class GoodsReceiptPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole([Peran::INVENTORY, Peran::PURCHASING, Peran::MANAJER_AKUNTANSI]);
+        return $user->hasAnyRole([
+            Peran::INVENTORY,
+            Peran::PURCHASING,
+            Peran::FINANCE,
+            Peran::MANAJER_AKUNTANSI,
+        ]);
     }
 
     public function view(User $user, GoodsReceipt $goodsReceipt): bool
@@ -44,5 +49,20 @@ class GoodsReceiptPolicy
     {
         return $user->hasRole(Peran::MANAJER_AKUNTANSI)
             && $goodsReceipt->status === StatusPenerimaan::MENUNGGU_APPROVAL;
+    }
+
+    public function unggahBukti(User $user, GoodsReceipt $goodsReceipt): bool
+    {
+        return $user->hasRole(Peran::INVENTORY);
+    }
+
+    public function hapusBukti(User $user, GoodsReceipt $goodsReceipt): bool
+    {
+        return $user->hasRole(Peran::INVENTORY);
+    }
+
+    public function lihatBukti(User $user, GoodsReceipt $goodsReceipt): bool
+    {
+        return $this->viewAny($user);
     }
 }

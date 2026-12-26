@@ -30,6 +30,7 @@ it('membatasi Inventory pada item dan lokasi simpan', function () {
 
     $this->actingAs($inventory)->get('/master/item')->assertOk()->assertSee('Master Item');
     $this->actingAs($inventory)->get('/master/warehouse')->assertOk();
+    $this->actingAs($inventory)->get('/pembelian/penerimaan')->assertOk()->assertSee('Penerimaan Barang');
     $this->actingAs($inventory)->get('/master/supplier')->assertForbidden();
     $this->actingAs($inventory)->get('/akuntansi/coa')->assertForbidden();
     $this->actingAs($inventory)->get('/akuntansi/jurnal')->assertForbidden();
@@ -56,7 +57,8 @@ it('memberi Finance akses baca COA dan jurnal tanpa hak ubah', function () {
     $this->actingAs($finance)->get('/akuntansi/jurnal')->assertOk()->assertSee('Jurnal');
     $this->actingAs($finance)->get('/akuntansi/kas-bank')->assertOk()->assertSee('Kas-bank dan Hutang');
     $this->actingAs($finance)->get('/laporan')->assertOk()->assertSee('Laporan');
-    $this->actingAs($finance)->get('/dashboard')->assertOk()->assertSee('Kas-bank dan Hutang')->assertSee('Laporan');
+    $this->actingAs($finance)->get('/pembelian/penerimaan')->assertOk()->assertSee('Penerimaan Barang')->assertDontSee('Catat Penerimaan');
+    $this->actingAs($finance)->get('/dashboard')->assertOk()->assertSee('Kas-bank dan Hutang')->assertSee('Laporan')->assertSee('Penerimaan Barang');
     $this->actingAs($finance)->get('/admin/pengguna')->assertForbidden();
 
     Livewire::actingAs($finance)
@@ -103,9 +105,9 @@ it('membatasi menu stok sesuai peran', function () {
         ->assertSee('PO Posting')
         ->assertSee('Report PO')
         ->assertSee('Report Purchase Aging')
+        ->assertSee('Penerimaan Barang')
         ->assertDontSee('Stok per Batch')
-        ->assertDontSee('Transfer Stok')
-        ->assertDontSee('Penerimaan Barang');
+        ->assertDontSee('Transfer Stok');
 
     $inventory = buatPengguna(Peran::INVENTORY);
     foreach (['/stok', '/stok/transfer', '/stok/waste', '/stok/opname'] as $url) {
@@ -119,6 +121,7 @@ it('membatasi menu stok sesuai peran', function () {
         ->assertSee('Stock Opname')
         ->assertSee('Stock Opname Posting')
         ->assertSee('Stock Opname List')
+        ->assertSee('Penerimaan Barang')
         ->assertDontSee('Transfer Stok')
         ->assertDontSee('Waste')
         ->assertDontSee('Resep dan BOM')
@@ -130,6 +133,7 @@ it('membatasi menu stok sesuai peran', function () {
     }
 
     $this->actingAs($purchasing)->get('/pembelian/purchase-list')->assertOk()->assertSee('Purchase List');
+    $this->actingAs($purchasing)->get('/pembelian/penerimaan')->assertOk()->assertSee('Penerimaan Barang')->assertDontSee('Catat Penerimaan');
     foreach (['/pembelian/po-analysis', '/pembelian/po-posting', '/pembelian/report-po', '/pembelian/purchase-aging'] as $url) {
         $this->actingAs($purchasing)->get($url)->assertOk();
     }

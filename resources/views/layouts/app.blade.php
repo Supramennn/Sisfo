@@ -48,6 +48,9 @@
                     @can('viewAny', \App\Models\PurchaseList::class)
                         <a href="{{ route('pembelian.purchase-list') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.purchase-list') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Purchase List</a>
                     @endcan
+                    @can('viewAny', \App\Models\GoodsReceipt::class)
+                        <a href="{{ route('pembelian.penerimaan') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.penerimaan') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Penerimaan Barang</a>
+                    @endcan
                     @can('lihat-laporan-pembelian')
                         <a href="{{ route('pembelian.po-analysis') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.po-analysis') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">PO Analysis</a>
                         <a href="{{ route('pembelian.po-posting') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.po-posting') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">PO Posting</a>
@@ -61,6 +64,9 @@
                     @endcan
                     @can('viewAny', \App\Models\Measurement::class)
                         <a href="{{ route('measurements.index') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('measurements.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Measurement</a>
+                    @endcan
+                    @can('viewAny', \App\Models\GoodsReceipt::class)
+                        <a href="{{ route('pembelian.penerimaan') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('pembelian.penerimaan') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Penerimaan Barang</a>
                     @endcan
                     @can('viewAny', \App\Models\StockBalance::class)
                         <a href="{{ route('stok.index') }}" class="flex items-center min-h-11 px-3 rounded-md {{ request()->routeIs('stok.index') ? 'bg-white/15 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} focus-visible:outline-white">Inventory</a>

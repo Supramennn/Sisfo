@@ -25,6 +25,7 @@ class GoodsReceipt extends Model
         'no_gr', 'id_po', 'id_warehouse', 'id_user', 'tgl_terima',
         'no_faktur_supplier', 'suhu_terima', 'status_bayar',
         'status', 'id_approver', 'tgl_approval', 'alasan_tolak',
+        'bukti_path', 'bukti_nama_asli', 'bukti_mime', 'bukti_ukuran',
     ];
 
     protected function casts(): array
@@ -35,6 +36,7 @@ class GoodsReceipt extends Model
             'status_bayar' => StatusBayar::class,
             'status' => StatusPenerimaan::class,
             'tgl_approval' => 'date:Y-m-d',
+            'bukti_ukuran' => 'integer',
         ];
     }
 

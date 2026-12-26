@@ -29,4 +29,9 @@ return [
     // Ekspor laporan besar (Excel/PDF) diproses lewat queue dan disimpan di disk ini.
     'laporan_disk' => env('SENJU_LAPORAN_DISK', 'local'),
     'laporan_notifikasi_maks' => (int) env('SENJU_LAPORAN_NOTIFIKASI_MAKS', 10),
+    // Bukti penerimaan disimpan privat di disk non-publik, satu berkas per penerimaan.
+    'bukti_penerimaan_disk' => env('SENJU_BUKTI_PENERIMAAN_DISK', 'local'),
+    'bukti_penerimaan_maks_kb' => (int) env('SENJU_BUKTI_PENERIMAAN_MAKS_KB', 5120),
+    'bukti_penerimaan_mimes' => ['pdf', 'jpg', 'jpeg', 'png'],
+    'bukti_penerimaan_mimetypes' => ['application/pdf', 'image/jpeg', 'image/png'],
 ];

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\GoodsReceiptEvidenceController;
 use App\Http\Controllers\LaporanUnduhController;
 use App\Http\Controllers\LoginController;
 use App\Livewire\Admin\AuditLogList;
@@ -87,6 +88,8 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         ->middleware('can:lihat-laporan-pembelian')->name('pembelian.purchase-aging');
     Route::get('/pembelian/penerimaan', GoodsReceiptManager::class)
         ->middleware('can:viewAny,'.GoodsReceipt::class)->name('pembelian.penerimaan');
+    Route::get('/pembelian/penerimaan/{goodsReceipt}/bukti', GoodsReceiptEvidenceController::class)
+        ->middleware('can:viewAny,'.GoodsReceipt::class)->name('pembelian.penerimaan.bukti');
 
     Route::get('/stok', StockList::class)
         ->middleware('can:viewAny,'.StockBalance::class)->name('stok.index');

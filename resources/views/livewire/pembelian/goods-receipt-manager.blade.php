@@ -97,6 +97,12 @@
                         <p class="help">Batas {{ Format::qty((string) config('senju.suhu_terima_maks_c')) }} °C. Suhu di atas batas ditolak.</p>
                         @error('suhu_terima') <p class="error">{{ $message }}</p> @enderror
                     </div>
+                    <div>
+                        <label for="gr-bukti" class="label">Bukti penerimaan (opsional)</label>
+                        <input id="gr-bukti" type="file" wire:model="bukti" class="input" accept=".pdf,.jpg,.jpeg,.png">
+                        <p class="help">PDF, JPG, atau PNG, maksimal {{ (int) config('senju.bukti_penerimaan_maks_kb', 5120) }} KB. Disimpan privat.</p>
+                        @error('bukti') <p class="error">{{ $message }}</p> @enderror
+                    </div>
                 </div>
 
                 @if($lines === [])
@@ -183,6 +189,8 @@
         @php
             $bolehSetujui = auth()->user()->can('setujui', $detail);
             $bolehTolak = auth()->user()->can('tolak', $detail);
+            $bolehUnggahBukti = auth()->user()->can('unggahBukti', $detail);
+            $bolehHapusBukti = auth()->user()->can('hapusBukti', $detail);
         @endphp
         <section class="card space-y-4" aria-labelledby="judul-detail-penerimaan">
             <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
@@ -233,6 +241,51 @@
                         @endforeach
                     </tbody>
                 </table>
+            </div>
+
+            <div class="border-t border-border pt-4 space-y-3">
+                <h3 class="h2">Bukti Penerimaan</h3>
+
+                @if($detail->bukti_path)
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border border-border rounded-lg p-4">
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-ink break-all">{{ $detail->bukti_nama_asli ?? 'Bukti penerimaan' }}</p>
+                            <p class="text-xs text-muted mt-1">
+                                {{ strtoupper((string) ($detail->bukti_mime ?? '-')) }}
+                                @if($detail->bukti_ukuran)
+                                    | {{ number_format(((int) $detail->bukti_ukuran) / 1024, 1, ',', '.') }} KB
+                                @endif
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <a href="{{ route('pembelian.penerimaan.bukti', $detail) }}" class="btn-secondary" target="_blank" rel="noopener">Unduh Bukti</a>
+                            @if($bolehHapusBukti)
+                                <button type="button" wire:click="hapusBuktiDetail"
+                                        wire:confirm="Hapus bukti penerimaan {{ $detail->no_gr }}? Berkas akan dihapus permanen."
+                                        wire:loading.attr="disabled" wire:target="hapusBuktiDetail"
+                                        class="btn-danger px-3">Hapus Bukti</button>
+                            @endif
+                        </div>
+                    </div>
+                @else
+                    <p class="text-sm text-muted">Belum ada bukti penerimaan yang diunggah.</p>
+                @endif
+
+                @if($bolehUnggahBukti)
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                        <div class="lg:col-span-2">
+                            <label for="gr-bukti-detail" class="label">{{ $detail->bukti_path ? 'Ganti bukti penerimaan' : 'Unggah bukti penerimaan' }}</label>
+                            <input id="gr-bukti-detail" type="file" wire:model="buktiDetail" class="input" accept=".pdf,.jpg,.jpeg,.png">
+                            <p class="help">PDF, JPG, atau PNG, maksimal {{ (int) config('senju.bukti_penerimaan_maks_kb', 5120) }} KB. Disimpan privat.</p>
+                            @error('buktiDetail') <p class="error">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="flex items-start lg:items-end">
+                            <button type="button" wire:click="simpanBuktiDetail"
+                                    wire:loading.attr="disabled" wire:target="simpanBuktiDetail,buktiDetail"
+                                    class="btn-primary w-full">{{ $detail->bukti_path ? 'Ganti Bukti' : 'Unggah Bukti' }}</button>
+                        </div>
+                    </div>
+                @endif
             </div>
 
             @if($bolehSetujui)
