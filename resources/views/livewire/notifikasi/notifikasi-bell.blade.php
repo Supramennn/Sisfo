@@ -35,6 +35,9 @@
                     @php
                         $data = $item->data;
                         $url = is_string($data['url'] ?? null) ? $data['url'] : null;
+                        if (! is_string($url) || ! str_starts_with($url, '/') || str_starts_with($url, '//')) {
+                            $url = null;
+                        }
                         $judul = (string) ($data['judul'] ?? 'Notifikasi');
                     @endphp
                     <li class="px-4 py-3 {{ $item->read_at === null ? 'bg-[#F7F9FC]' : '' }}" wire:key="notifikasi-{{ $item->id }}">
